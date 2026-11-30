@@ -6,8 +6,8 @@ This slice stands up a [kind](https://kind.sigs.k8s.io/) cluster and four
 [KWOK](https://kwok.sigs.k8s.io/) nodes. KWOK (Kubernetes WithOut Kubelet)
 keeps Node objects Ready without a real kubelet, so the API server shows
 capacity the scheduler can count. Nothing here is a real GPU, TPU, device
-plugin, or driver. This slice does not schedule pods, and it does not install
-a queue.
+plugin, or driver. Section 4 schedules one pause pod onto the GB300
+node. This lab does not install a queue.
 
 The four nodes:
 
@@ -106,6 +106,36 @@ kind's kube-proxy and kindnet DaemonSets tolerate every taint, so a copy of
 each is scheduled onto the fake nodes. KWOK's pod stage then marks those
 copies Running. They are not processes. The real kube-proxy and kindnet pods
 are the ones on `gpu-lab-control-plane`.
+
+### 4. Schedule one pod on GB300
+
+```bash
+kubectl apply -f manifests/pods/gb300-pause.yaml
+kubectl get pod gb300-pause -o wide
+```
+
+`manifests/pods/gb300-pause.yaml` is one pause pod. It requests and limits
+`nvidia.com/gpu: 1`, selects `nvidia.com/gpu.product=GB300`, and tolerates
+`kwok.x-k8s.io/node=fake:NoSchedule`. The container is
+`registry.k8s.io/pause:3.10`. KWOK marks the pod Running. There is still no
+GPU.
+
+The `NODE` column is `nvidia-gb300`.
+
+The taint, the resource, and the product label do different jobs:
+
+- The taint `kwok.x-k8s.io/node=fake:NoSchedule` is on every KWOK node,
+  because that node has no kubelet. Without the toleration the scheduler
+  will not place a pod there.
+- The resource `nvidia.com/gpu` is what both NVIDIA nodes advertise. A
+  request of 1 fits `nvidia-gb300` and `nvidia-b300`, and it does not fit
+  `amd-gpu`, `google-tpu`, or the control plane.
+- The product label is how this pod picks GB300 rather than B300. The
+  resource name is shared, so `nodeSelector`
+  `nvidia.com/gpu.product=GB300` is what excludes `nvidia-b300`.
+
+This is the only pod this slice adds. It is not gang scheduling and it does
+not install a queue.
 
 ### Tear down
 
