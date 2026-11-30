@@ -8,7 +8,7 @@ keeps Node objects Ready without a real kubelet, so the API server shows
 capacity the scheduler can count. Nothing here is a real GPU, TPU, device
 plugin, or driver. Section 4 schedules one pause pod onto the GB300
 node. Section 5 claims one GB300 device with DRA. Section 6 runs one
-JobSet gang. This lab does not install a queue.
+JobSet gang. Section 7 adds two Kueue queues.
 
 The four nodes:
 
@@ -226,6 +226,51 @@ not do this: a pod that cannot fit stays `Pending`, it does not fail.
 ```bash
 kubectl get jobset,podgroup
 kubectl get pods -o wide
+```
+
+### 7. Two Kueue queues with GB300 quota
+
+```bash
+scripts/install-kueue.sh
+kubectl apply -f manifests/kueue/queues.yaml
+kubectl apply -f manifests/kueue/gb300-high.yaml
+kubectl apply -f manifests/kueue/gb300-high-extra.yaml
+kubectl apply -f manifests/kueue/gb300-low.yaml
+```
+
+`scripts/install-kueue.sh` installs Kueue v0.21.0 and maps DeviceClass
+`nvidia-gb300` to the quota name `gpu.kuncoro.io/gb300`. A JobSet that
+references `gb300-device` consumes one unit of that quota per pod.
+
+`queues.yaml` is two queues, not one shared pool:
+
+- LocalQueue `high` points at ClusterQueue `gb300-high`. Workload priority
+  class `high` is 1000.
+- LocalQueue `low` points at ClusterQueue `gb300-low`. Workload priority
+  class `low` is 100.
+- Both ClusterQueues offer flavor `gb300` with `nominalQuota: 2` for
+  `gpu.kuncoro.io/gb300`. They are not in a cohort, so neither can borrow
+  the other's unused quota.
+
+A JobSet of 2 pods uses the whole quota of its queue. `gb300-high` is
+admitted and its pods run on `nvidia-gb300`. `gb300-high-extra` is the
+second JobSet in `high`. Kueue sets `spec.suspend: true` on it and does
+not create pods. Its Workload stays `Admitted=False` with
+`QuotaReserved=False`, reason `WaitingForQuota`:
+`insufficient unused quota for gpu.kuncoro.io/gb300 in flavor gb300, 2 more needed`.
+That is Kueue, not the scheduler leaving pods `Pending`. It stays
+suspended while `gb300-low` still has its 2 unused. `gb300-low` is the
+lower-priority JobSet. It is admitted by `gb300-low` on that queue's own
+quota, and `gb300-high-extra` is still not admitted.
+
+`gb300-pair` and `gb300-too-big` have no queue label. Kueue does not
+suspend them.
+
+```bash
+kubectl get clusterqueue,localqueue,workloadpriorityclass
+kubectl get clusterqueue gb300-high gb300-low -o custom-columns='NAME:.metadata.name,PENDING:.status.pendingWorkloads,ADMITTED:.status.admittedWorkloads,USED:.status.flavorsUsage[0].resources[0].total,BORROWED:.status.flavorsUsage[0].resources[0].borrowed'
+kubectl get workloads.kueue.x-k8s.io
+kubectl get jobset
 ```
 
 ### Tear down

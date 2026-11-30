@@ -1,0 +1,62 @@
+apiVersion: kueue.x-k8s.io/v1beta2
+kind: WorkloadPriorityClass
+metadata:
+  name: high
+value: 1000
+---
+apiVersion: kueue.x-k8s.io/v1beta2
+kind: WorkloadPriorityClass
+metadata:
+  name: low
+value: 100
+---
+apiVersion: kueue.x-k8s.io/v1beta2
+kind: ResourceFlavor
+metadata:
+  name: gb300
+---
+apiVersion: kueue.x-k8s.io/v1beta2
+kind: ClusterQueue
+metadata:
+  name: gb300-high
+spec:
+  namespaceSelector: {}
+  resourceGroups:
+    - coveredResources:
+        - gpu.kuncoro.io/gb300
+      flavors:
+        - name: gb300
+          resources:
+            - name: gpu.kuncoro.io/gb300
+              nominalQuota: "2"
+---
+apiVersion: kueue.x-k8s.io/v1beta2
+kind: ClusterQueue
+metadata:
+  name: gb300-low
+spec:
+  namespaceSelector: {}
+  resourceGroups:
+    - coveredResources:
+        - gpu.kuncoro.io/gb300
+      flavors:
+        - name: gb300
+          resources:
+            - name: gpu.kuncoro.io/gb300
+              nominalQuota: "2"
+---
+apiVersion: kueue.x-k8s.io/v1beta2
+kind: LocalQueue
+metadata:
+  name: high
+  namespace: default
+spec:
+  clusterQueue: gb300-high
+---
+apiVersion: kueue.x-k8s.io/v1beta2
+kind: LocalQueue
+metadata:
+  name: low
+  namespace: default
+spec:
+  clusterQueue: gb300-low
