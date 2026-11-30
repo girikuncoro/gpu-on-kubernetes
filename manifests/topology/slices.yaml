@@ -1,0 +1,83 @@
+apiVersion: resource.k8s.io/v1
+kind: ResourceSlice
+metadata:
+  name: gpu-rack-a-a1-0-gpus
+spec:
+  driver: gpu.nvidia.kuncoro.io
+  pool:
+    name: gpu-rack-a-a1-0
+    generation: 1
+    resourceSliceCount: 1
+  nodeName: gpu-rack-a-a1-0
+  devices:
+    - name: gpu-0
+      attributes:
+        product:
+          string: GB300
+        rack:
+          string: rack-a
+        nvlink:
+          string: a1
+---
+apiVersion: resource.k8s.io/v1
+kind: ResourceSlice
+metadata:
+  name: gpu-rack-a-a1-1-gpus
+spec:
+  driver: gpu.nvidia.kuncoro.io
+  pool:
+    name: gpu-rack-a-a1-1
+    generation: 1
+    resourceSliceCount: 1
+  nodeName: gpu-rack-a-a1-1
+  devices:
+    - name: gpu-0
+      attributes:
+        product:
+          string: GB300
+        rack:
+          string: rack-a
+        nvlink:
+          string: a1
+---
+apiVersion: resource.k8s.io/v1
+kind: ResourceSlice
+metadata:
+  name: gpu-rack-a-a2-0-gpus
+spec:
+  driver: gpu.nvidia.kuncoro.io
+  pool:
+    name: gpu-rack-a-a2-0
+    generation: 1
+    resourceSliceCount: 1
+  nodeName: gpu-rack-a-a2-0
+  devices:
+    - name: gpu-0
+      attributes:
+        product:
+          string: GB300
+        rack:
+          string: rack-a
+        nvlink:
+          string: a2
+---
+apiVersion: resource.k8s.io/v1
+kind: ResourceSlice
+metadata:
+  name: gpu-rack-b-b1-0-gpus
+spec:
+  driver: gpu.nvidia.kuncoro.io
+  pool:
+    name: gpu-rack-b-b1-0
+    generation: 1
+    resourceSliceCount: 1
+  nodeName: gpu-rack-b-b1-0
+  devices:
+    - name: gpu-0
+      attributes:
+        product:
+          string: GB300
+        rack:
+          string: rack-b
+        nvlink:
+          string: b1

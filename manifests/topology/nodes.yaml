@@ -1,0 +1,131 @@
+apiVersion: v1
+kind: Node
+metadata:
+  name: gpu-rack-a-a1-0
+  annotations:
+    kwok.x-k8s.io/node: fake
+  labels:
+    kubernetes.io/arch: amd64
+    kubernetes.io/os: linux
+    kubernetes.io/hostname: gpu-rack-a-a1-0
+    node-role.kubernetes.io/agent: ""
+    type: kwok
+    nvidia.com/gpu.product: GB300
+    topology.kuncoro.io/fabric: nvlink
+    topology.kuncoro.io/rack: rack-a
+    topology.kuncoro.io/nvlink: a1
+spec:
+  taints:
+    - key: kwok.x-k8s.io/node
+      value: fake
+      effect: NoSchedule
+status:
+  capacity:
+    cpu: "8"
+    memory: 32Gi
+    pods: "32"
+    nvidia.com/gpu: "1"
+  allocatable:
+    cpu: "8"
+    memory: 32Gi
+    pods: "32"
+    nvidia.com/gpu: "1"
+---
+apiVersion: v1
+kind: Node
+metadata:
+  name: gpu-rack-a-a1-1
+  annotations:
+    kwok.x-k8s.io/node: fake
+  labels:
+    kubernetes.io/arch: amd64
+    kubernetes.io/os: linux
+    kubernetes.io/hostname: gpu-rack-a-a1-1
+    node-role.kubernetes.io/agent: ""
+    type: kwok
+    nvidia.com/gpu.product: GB300
+    topology.kuncoro.io/fabric: nvlink
+    topology.kuncoro.io/rack: rack-a
+    topology.kuncoro.io/nvlink: a1
+spec:
+  taints:
+    - key: kwok.x-k8s.io/node
+      value: fake
+      effect: NoSchedule
+status:
+  capacity:
+    cpu: "8"
+    memory: 32Gi
+    pods: "32"
+    nvidia.com/gpu: "1"
+  allocatable:
+    cpu: "8"
+    memory: 32Gi
+    pods: "32"
+    nvidia.com/gpu: "1"
+---
+apiVersion: v1
+kind: Node
+metadata:
+  name: gpu-rack-a-a2-0
+  annotations:
+    kwok.x-k8s.io/node: fake
+  labels:
+    kubernetes.io/arch: amd64
+    kubernetes.io/os: linux
+    kubernetes.io/hostname: gpu-rack-a-a2-0
+    node-role.kubernetes.io/agent: ""
+    type: kwok
+    nvidia.com/gpu.product: GB300
+    topology.kuncoro.io/fabric: nvlink
+    topology.kuncoro.io/rack: rack-a
+    topology.kuncoro.io/nvlink: a2
+spec:
+  taints:
+    - key: kwok.x-k8s.io/node
+      value: fake
+      effect: NoSchedule
+status:
+  capacity:
+    cpu: "8"
+    memory: 32Gi
+    pods: "32"
+    nvidia.com/gpu: "1"
+  allocatable:
+    cpu: "8"
+    memory: 32Gi
+    pods: "32"
+    nvidia.com/gpu: "1"
+---
+apiVersion: v1
+kind: Node
+metadata:
+  name: gpu-rack-b-b1-0
+  annotations:
+    kwok.x-k8s.io/node: fake
+  labels:
+    kubernetes.io/arch: amd64
+    kubernetes.io/os: linux
+    kubernetes.io/hostname: gpu-rack-b-b1-0
+    node-role.kubernetes.io/agent: ""
+    type: kwok
+    nvidia.com/gpu.product: GB300
+    topology.kuncoro.io/fabric: nvlink
+    topology.kuncoro.io/rack: rack-b
+    topology.kuncoro.io/nvlink: b1
+spec:
+  taints:
+    - key: kwok.x-k8s.io/node
+      value: fake
+      effect: NoSchedule
+status:
+  capacity:
+    cpu: "8"
+    memory: 32Gi
+    pods: "32"
+    nvidia.com/gpu: "1"
+  allocatable:
+    cpu: "8"
+    memory: 32Gi
+    pods: "32"
+    nvidia.com/gpu: "1"

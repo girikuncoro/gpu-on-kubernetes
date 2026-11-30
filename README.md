@@ -8,7 +8,8 @@ keeps Node objects Ready without a real kubelet, so the API server shows
 capacity the scheduler can count. Nothing here is a real GPU, TPU, device
 plugin, or driver. Section 4 schedules one pause pod onto the GB300
 node. Section 5 claims one GB300 device with DRA. Section 6 runs one
-JobSet gang. Section 7 adds two Kueue queues.
+JobSet gang. Section 7 adds two Kueue queues. Section 8 places a
+JobSet inside one NVLink domain.
 
 The four nodes:
 
@@ -271,6 +272,48 @@ kubectl get clusterqueue,localqueue,workloadpriorityclass
 kubectl get clusterqueue gb300-high gb300-low -o custom-columns='NAME:.metadata.name,PENDING:.status.pendingWorkloads,ADMITTED:.status.admittedWorkloads,USED:.status.flavorsUsage[0].resources[0].total,BORROWED:.status.flavorsUsage[0].resources[0].borrowed'
 kubectl get workloads.kueue.x-k8s.io
 kubectl get jobset
+```
+
+### 8. Place a JobSet in one NVLink domain
+
+The control plane already has `TopologyAwareWorkloadScheduling`. JobSet
+copies `spec.scheduling.schedulingConstraints.topology` onto the PodGroup.
+The key is a node label. Every pod in the gang must sit in one value of
+that label. The scheduler uses that PodGroup field. Device attributes on
+the ResourceSlice are the same rack and domain, written so you can see
+them, and they are not what this constraint reads.
+
+```bash
+kubectl apply -f manifests/topology/nodes.yaml
+kubectl apply --server-side --subresource=status -f manifests/topology/nodes.yaml
+kubectl apply -f manifests/topology/slices.yaml
+kubectl apply -f manifests/topology/nvlink-pair.yaml
+kubectl apply -f manifests/topology/nvlink-too-wide.yaml
+```
+
+Four KWOK nodes, one GB300 device each, driver `gpu.nvidia.kuncoro.io`.
+The original GB300, B300, AMD, and TPU nodes stay as they are.
+
+| Node | Rack | NVLink domain |
+| --- | --- | --- |
+| `gpu-rack-a-a1-0`, `gpu-rack-a-a1-1` | `rack-a` | `a1` |
+| `gpu-rack-a-a2-0` | `rack-a` | `a2` |
+| `gpu-rack-b-b1-0` | `rack-b` | `b1` |
+
+`nvlink-pair` is two pause pods. They tolerate
+`kwok.x-k8s.io/node=fake:NoSchedule`, claim one GB300 device each, and
+must share `topology.kuncoro.io/nvlink`. Only domain `a1` has two nodes,
+so the pods run on `gpu-rack-a-a1-0` and `gpu-rack-a-a1-1`.
+
+`nvlink-too-wide` is the same shape with three pods. No domain has three
+nodes. The scheduler reports `0/2 nodes are available: 2 cannot allocate
+all claims` and all three pods stay `Pending`. These JobSets have no
+Kueue queue label.
+
+```bash
+kubectl get nodes -l topology.kuncoro.io/fabric=nvlink -o custom-columns='NAME:.metadata.name,RACK:.metadata.labels.topology\.kuncoro\.io/rack,NVLINK:.metadata.labels.topology\.kuncoro\.io/nvlink'
+kubectl get podgroups.scheduling.k8s.io -l jobset.sigs.k8s.io/jobset-name=nvlink-pair -o custom-columns='NAME:.metadata.name,KEY:.spec.schedulingConstraints.topology[0].key,MIN:.spec.schedulingPolicy.gang.minCount'
+kubectl get pods -l 'jobset.sigs.k8s.io/jobset-name in (nvlink-pair,nvlink-too-wide)' -o wide
 ```
 
 ### Tear down
