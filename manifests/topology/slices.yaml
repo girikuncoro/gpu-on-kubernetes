@@ -6,11 +6,19 @@ spec:
   driver: gpu.nvidia.kuncoro.io
   pool:
     name: gpu-rack-a-a1-0
-    generation: 1
+    generation: 2
     resourceSliceCount: 1
   nodeName: gpu-rack-a-a1-0
   devices:
     - name: gpu-0
+      attributes:
+        product:
+          string: GB300
+        rack:
+          string: rack-a
+        nvlink:
+          string: a1
+    - name: gpu-1
       attributes:
         product:
           string: GB300
@@ -27,11 +35,19 @@ spec:
   driver: gpu.nvidia.kuncoro.io
   pool:
     name: gpu-rack-a-a1-1
-    generation: 1
+    generation: 2
     resourceSliceCount: 1
   nodeName: gpu-rack-a-a1-1
   devices:
     - name: gpu-0
+      attributes:
+        product:
+          string: GB300
+        rack:
+          string: rack-a
+        nvlink:
+          string: a1
+    - name: gpu-1
       attributes:
         product:
           string: GB300

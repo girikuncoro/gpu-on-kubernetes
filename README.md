@@ -9,7 +9,8 @@ capacity the scheduler can count. Nothing here is a real GPU, TPU, device
 plugin, or driver. Section 4 schedules one pause pod onto the GB300
 node. Section 5 claims one GB300 device with DRA. Section 6 runs one
 JobSet gang. Section 7 adds two Kueue queues. Section 8 places a
-JobSet inside one NVLink domain.
+JobSet inside one NVLink domain. Section 9 runs a simulated
+inference server with LeaderWorkerSet.
 
 The four nodes:
 
@@ -291,7 +292,8 @@ kubectl apply -f manifests/topology/nvlink-pair.yaml
 kubectl apply -f manifests/topology/nvlink-too-wide.yaml
 ```
 
-Four KWOK nodes, one GB300 device each, driver `gpu.nvidia.kuncoro.io`.
+Four KWOK nodes, driver `gpu.nvidia.kuncoro.io`. The two `a1` nodes
+publish two GB300 devices. The other two publish one.
 The original GB300, B300, AMD, and TPU nodes stay as they are.
 
 | Node | Rack | NVLink domain |
@@ -314,6 +316,38 @@ Kueue queue label.
 kubectl get nodes -l topology.kuncoro.io/fabric=nvlink -o custom-columns='NAME:.metadata.name,RACK:.metadata.labels.topology\.kuncoro\.io/rack,NVLINK:.metadata.labels.topology\.kuncoro\.io/nvlink'
 kubectl get podgroups.scheduling.k8s.io -l jobset.sigs.k8s.io/jobset-name=nvlink-pair -o custom-columns='NAME:.metadata.name,KEY:.spec.schedulingConstraints.topology[0].key,MIN:.spec.schedulingPolicy.gang.minCount'
 kubectl get pods -l 'jobset.sigs.k8s.io/jobset-name in (nvlink-pair,nvlink-too-wide)' -o wide
+```
+
+### 9. Simulated inference server
+
+LeaderWorkerSet v1.0.0 can set the same PodGroup topology field JobSet
+uses. `scripts/install-lws.sh` installs it and turns on
+`WorkloadAwareScheduling` with the native Kubernetes scheduler.
+`gb300-infer` is one leader and one worker. Each claims one device from
+DeviceClass `nvidia-gb300`. The PodGroup key is
+`topology.kuncoro.io/nvlink` and `minCount` is 2, so both pods share one
+NVLink domain. Pod anti-affinity on `kubernetes.io/hostname` puts them on
+different nodes. The only domain with two nodes is `a1`, so the leader
+runs on `gpu-rack-a-a1-0` and the worker on `gpu-rack-a-a1-1`. There is
+no Kueue queue label.
+
+```bash
+scripts/install-lws.sh
+kubectl apply -f manifests/lws/gb300-infer.yaml
+```
+
+The leader container command is a small Python HTTP server. `GET /health`
+returns `{"status":"ok"}`. `POST /v1/chat/completions` returns a fixed
+chat completion whose content is `hello from gb300`. It does not load a
+model. Service `gb300-infer-leader` selects that leader. The a1 nodes are
+KWOK, so a kubelet does not start the process. A curl to the Service
+times out until something listens on the leader pod IP. The Service
+itself is wired to that address: when the same stub listens there, the
+curl returns the completion.
+
+```bash
+kubectl get pods -l app=gb300-infer -o wide
+kubectl get podgroups.scheduling.k8s.io -l leaderworkerset.sigs.k8s.io/name=gb300-infer -o custom-columns='NAME:.metadata.name,KEY:.spec.schedulingConstraints.topology[0].key,MIN:.spec.schedulingPolicy.gang.minCount'
 ```
 
 ### Tear down
