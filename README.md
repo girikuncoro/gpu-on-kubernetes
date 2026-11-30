@@ -7,8 +7,8 @@ This slice stands up a [kind](https://kind.sigs.k8s.io/) cluster and four
 keeps Node objects Ready without a real kubelet, so the API server shows
 capacity the scheduler can count. Nothing here is a real GPU, TPU, device
 plugin, or driver. Section 4 schedules one pause pod onto the GB300
-node. Section 5 claims one GB300 device with DRA. This lab does not
-install a queue.
+node. Section 5 claims one GB300 device with DRA. Section 6 runs one
+JobSet gang. This lab does not install a queue.
 
 The four nodes:
 
@@ -181,6 +181,52 @@ DeviceClass, ResourceSlice, and ResourceClaim replace the extended resource:
 
 This is the only pod this slice adds. It is not gang scheduling and it does
 not install a queue.
+
+### 6. Gang-schedule a GB300 JobSet
+
+`kind/cluster.yaml` turns on `GenericWorkload`,
+`TopologyAwareWorkloadScheduling`, and `DRAWorkloadResourceClaims`, and it
+serves `scheduling.k8s.io/v1beta1`. JobSet's gang policy creates a
+`PodGroup` in that API. `scripts/create-cluster.sh` uses the file only when
+`gpu-lab` does not already exist. Recreate the cluster if it was created
+before this section.
+
+```bash
+scripts/install-jobset.sh
+kubectl apply -f manifests/jobset/gb300-device.yaml
+kubectl apply -f manifests/jobset/gb300-pair.yaml
+kubectl apply -f manifests/jobset/gb300-too-big.yaml
+```
+
+`scripts/install-jobset.sh` installs JobSet v0.13.1, turns on the controller
+gate `JobSetWorkloadAwareSchedulingAPI`, and deletes the KWOK stage
+`pod-complete`. That stage is in upstream `stage-fast.yaml`. It marks every
+pod owned by a Job `Succeeded` as soon as the pod is `Running`, so a JobSet
+would finish before you can see the gang. Running `scripts/install-kwok.sh`
+again puts the stage back.
+
+`gb300-device` is a ResourceClaimTemplate for one device from DeviceClass
+`nvidia-gb300` (driver `gpu.nvidia.kuncoro.io`, attribute `product=GB300`).
+`gb300-pair` is a JobSet of 2 pause pods. Each pod tolerates
+`kwok.x-k8s.io/node=fake:NoSchedule` and takes one claim from that template.
+`spec.scheduling.schedulingPolicy.gang` tells JobSet to make one PodGroup
+whose `minCount` is 2. The scheduler admits both pods or neither. They land
+on `nvidia-gb300` and stay `Running`.
+
+`gb300-too-big` is the same shape with 7 pods. The GB300 slice has 8
+devices. `gb300-dra` holds one and `gb300-pair` holds two, so 5 are left.
+Seven is more than that. The PodGroup `minCount` is 7, and the scheduler
+reports that the minimum cannot be satisfied. All 7 pods stay `Pending`.
+None of them is `Running` while `gb300-pair` is.
+
+The gang is the JobSet scheduling policy plus the in-tree workload-aware
+scheduler. It is not Kueue, and it is not a queue. Pod failure policy does
+not do this: a pod that cannot fit stays `Pending`, it does not fail.
+
+```bash
+kubectl get jobset,podgroup
+kubectl get pods -o wide
+```
 
 ### Tear down
 
