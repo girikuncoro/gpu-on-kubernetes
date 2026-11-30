@@ -1,7 +1,4 @@
 #!/usr/bin/env bash
-# Delete the kind cluster, including the KWOK controller and the fake nodes.
-# kind delete removes the control-plane container. Node objects live in that
-# API server, so they go away with it. The host's pulled KWOK image can stay.
 set -euo pipefail
 
 CLUSTER_NAME="gpu-lab"

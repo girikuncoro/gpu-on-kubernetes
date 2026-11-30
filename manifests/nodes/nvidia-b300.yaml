@@ -1,5 +1,3 @@
-# Fake NVIDIA B300 node. Same extended resource as GB300 (nvidia.com/gpu).
-# The product label is the only field that tells the two pools apart.
 apiVersion: v1
 kind: Node
 metadata:

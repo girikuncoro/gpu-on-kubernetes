@@ -1,5 +1,3 @@
-# Fake Google TPU node. The extended resource is google.com/tpu.
-# A pod that requests nvidia.com/gpu or amd.com/gpu cannot be placed here.
 apiVersion: v1
 kind: Node
 metadata:

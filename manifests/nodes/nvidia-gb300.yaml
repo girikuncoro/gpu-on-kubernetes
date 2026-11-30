@@ -1,12 +1,8 @@
-# Fake NVIDIA GB300 node. The scheduler counts nvidia.com/gpu.
-# GB300 vs B300 is the label nvidia.com/gpu.product, not a second resource
-# name. That is how GPU Feature Discovery distinguishes products on a real node.
 apiVersion: v1
 kind: Node
 metadata:
   name: nvidia-gb300
   annotations:
-    # Upstream kwok.yaml only heartbeats nodes with this annotation.
     kwok.x-k8s.io/node: fake
   labels:
     kubernetes.io/arch: amd64
@@ -16,15 +12,11 @@ metadata:
     type: kwok
     nvidia.com/gpu.product: GB300
 spec:
-  # No kubelet backs this node. Pods must tolerate the taint to land here.
   taints:
     - key: kwok.x-k8s.io/node
       value: fake
       effect: NoSchedule
 status:
-  # 8 devices is the fake capacity. cpu, memory, and pods are small on
-  # purpose: if status is empty, KWOK's node-initialize stage fills
-  # cpu: 1k, memory: 1Ti, pods: 1M and does not add an extended resource.
   capacity:
     cpu: "16"
     memory: 64Gi

@@ -1,5 +1,3 @@
-# Fake AMD GPU node. Different vendor, different resource name.
-# A pod that requests nvidia.com/gpu cannot be placed here.
 apiVersion: v1
 kind: Node
 metadata:
