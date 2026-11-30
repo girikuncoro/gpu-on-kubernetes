@@ -167,10 +167,10 @@ DeviceClass, ResourceSlice, and ResourceClaim replace the extended resource:
   `nvidia.com/gpu`, so a request of 1 fits either one. The product label is
   a second field the pod has to set itself.
 - A DeviceClass is that category without a count. `nvidia-gb300` and
-  `nvidia-b300` share driver `gpu.nvidia.example.com`. The CEL selector
+  `nvidia-b300` share driver `gpu.nvidia.kuncoro.io`. The CEL selector
   reads attribute `product`. GB300 and B300 are different attributes, not
-  different resource names. `amd-gpu` selects driver `gpu.amd.example.com`
-  and `google-tpu` selects driver `tpu.google.example.com`, the same split
+  different resource names. `amd-gpu` selects driver `gpu.amd.kuncoro.io`
+  and `google-tpu` selects driver `tpu.google.kuncoro.io`, the same split
   that `amd.com/gpu` and `google.com/tpu` were doing as extended resources.
 - A ResourceSlice is the inventory. Each KWOK node publishes 8 devices on
   one static slice, tied to that node with `nodeName`. The scheduler reads

@@ -5,7 +5,7 @@ metadata:
 spec:
   selectors:
     - cel:
-        expression: device.driver == "gpu.nvidia.example.com" && has(device.attributes["gpu.nvidia.example.com"].product) && device.attributes["gpu.nvidia.example.com"].product == "GB300"
+        expression: device.driver == "gpu.nvidia.kuncoro.io" && has(device.attributes["gpu.nvidia.kuncoro.io"].product) && device.attributes["gpu.nvidia.kuncoro.io"].product == "GB300"
 ---
 apiVersion: resource.k8s.io/v1
 kind: DeviceClass
@@ -14,7 +14,7 @@ metadata:
 spec:
   selectors:
     - cel:
-        expression: device.driver == "gpu.nvidia.example.com" && has(device.attributes["gpu.nvidia.example.com"].product) && device.attributes["gpu.nvidia.example.com"].product == "B300"
+        expression: device.driver == "gpu.nvidia.kuncoro.io" && has(device.attributes["gpu.nvidia.kuncoro.io"].product) && device.attributes["gpu.nvidia.kuncoro.io"].product == "B300"
 ---
 apiVersion: resource.k8s.io/v1
 kind: DeviceClass
@@ -23,7 +23,7 @@ metadata:
 spec:
   selectors:
     - cel:
-        expression: device.driver == "gpu.amd.example.com"
+        expression: device.driver == "gpu.amd.kuncoro.io"
 ---
 apiVersion: resource.k8s.io/v1
 kind: DeviceClass
@@ -32,4 +32,4 @@ metadata:
 spec:
   selectors:
     - cel:
-        expression: device.driver == "tpu.google.example.com"
+        expression: device.driver == "tpu.google.kuncoro.io"
