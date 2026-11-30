@@ -1,0 +1,131 @@
+apiVersion: resource.k8s.io/v1
+kind: ResourceSlice
+metadata:
+  name: nvidia-gb300-gpus
+spec:
+  driver: gpu.nvidia.example.com
+  pool:
+    name: nvidia-gb300
+    generation: 1
+    resourceSliceCount: 1
+  nodeName: nvidia-gb300
+  devices:
+    - name: gpu-0
+      attributes:
+        product:
+          string: GB300
+    - name: gpu-1
+      attributes:
+        product:
+          string: GB300
+    - name: gpu-2
+      attributes:
+        product:
+          string: GB300
+    - name: gpu-3
+      attributes:
+        product:
+          string: GB300
+    - name: gpu-4
+      attributes:
+        product:
+          string: GB300
+    - name: gpu-5
+      attributes:
+        product:
+          string: GB300
+    - name: gpu-6
+      attributes:
+        product:
+          string: GB300
+    - name: gpu-7
+      attributes:
+        product:
+          string: GB300
+---
+apiVersion: resource.k8s.io/v1
+kind: ResourceSlice
+metadata:
+  name: nvidia-b300-gpus
+spec:
+  driver: gpu.nvidia.example.com
+  pool:
+    name: nvidia-b300
+    generation: 1
+    resourceSliceCount: 1
+  nodeName: nvidia-b300
+  devices:
+    - name: gpu-0
+      attributes:
+        product:
+          string: B300
+    - name: gpu-1
+      attributes:
+        product:
+          string: B300
+    - name: gpu-2
+      attributes:
+        product:
+          string: B300
+    - name: gpu-3
+      attributes:
+        product:
+          string: B300
+    - name: gpu-4
+      attributes:
+        product:
+          string: B300
+    - name: gpu-5
+      attributes:
+        product:
+          string: B300
+    - name: gpu-6
+      attributes:
+        product:
+          string: B300
+    - name: gpu-7
+      attributes:
+        product:
+          string: B300
+---
+apiVersion: resource.k8s.io/v1
+kind: ResourceSlice
+metadata:
+  name: amd-gpu-gpus
+spec:
+  driver: gpu.amd.example.com
+  pool:
+    name: amd-gpu
+    generation: 1
+    resourceSliceCount: 1
+  nodeName: amd-gpu
+  devices:
+    - name: gpu-0
+    - name: gpu-1
+    - name: gpu-2
+    - name: gpu-3
+    - name: gpu-4
+    - name: gpu-5
+    - name: gpu-6
+    - name: gpu-7
+---
+apiVersion: resource.k8s.io/v1
+kind: ResourceSlice
+metadata:
+  name: google-tpu-tpus
+spec:
+  driver: tpu.google.example.com
+  pool:
+    name: google-tpu
+    generation: 1
+    resourceSliceCount: 1
+  nodeName: google-tpu
+  devices:
+    - name: tpu-0
+    - name: tpu-1
+    - name: tpu-2
+    - name: tpu-3
+    - name: tpu-4
+    - name: tpu-5
+    - name: tpu-6
+    - name: tpu-7

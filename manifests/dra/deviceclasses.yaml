@@ -1,0 +1,35 @@
+apiVersion: resource.k8s.io/v1
+kind: DeviceClass
+metadata:
+  name: nvidia-gb300
+spec:
+  selectors:
+    - cel:
+        expression: device.driver == "gpu.nvidia.example.com" && has(device.attributes["gpu.nvidia.example.com"].product) && device.attributes["gpu.nvidia.example.com"].product == "GB300"
+---
+apiVersion: resource.k8s.io/v1
+kind: DeviceClass
+metadata:
+  name: nvidia-b300
+spec:
+  selectors:
+    - cel:
+        expression: device.driver == "gpu.nvidia.example.com" && has(device.attributes["gpu.nvidia.example.com"].product) && device.attributes["gpu.nvidia.example.com"].product == "B300"
+---
+apiVersion: resource.k8s.io/v1
+kind: DeviceClass
+metadata:
+  name: amd-gpu
+spec:
+  selectors:
+    - cel:
+        expression: device.driver == "gpu.amd.example.com"
+---
+apiVersion: resource.k8s.io/v1
+kind: DeviceClass
+metadata:
+  name: google-tpu
+spec:
+  selectors:
+    - cel:
+        expression: device.driver == "tpu.google.example.com"
