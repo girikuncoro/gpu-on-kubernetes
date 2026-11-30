@@ -7,7 +7,8 @@ This slice stands up a [kind](https://kind.sigs.k8s.io/) cluster and four
 keeps Node objects Ready without a real kubelet, so the API server shows
 capacity the scheduler can count. Nothing here is a real GPU, TPU, device
 plugin, or driver. Section 4 schedules one pause pod onto the GB300
-node. This lab does not install a queue.
+node. Section 5 claims one GB300 device with DRA. This lab does not
+install a queue.
 
 The four nodes:
 
@@ -133,6 +134,50 @@ The taint, the resource, and the product label do different jobs:
 - The product label is how this pod picks GB300 rather than B300. The
   resource name is shared, so `nodeSelector`
   `nvidia.com/gpu.product=GB300` is what excludes `nvidia-b300`.
+
+This is the only pod this slice adds. It is not gang scheduling and it does
+not install a queue.
+
+### 5. Claim one GB300 device with DRA
+
+Kubernetes 1.37 on this kind node already serves `resource.k8s.io/v1`.
+`kind/cluster.yaml` stays as it is. The objects below are static. There is
+no DRA driver process.
+
+```bash
+kubectl apply -f manifests/dra/deviceclasses.yaml
+kubectl apply -f manifests/dra/resourceslices.yaml
+kubectl apply -f manifests/dra/gb300-claim.yaml
+kubectl apply -f manifests/dra/gb300-pod.yaml
+```
+
+`manifests/dra/gb300-pod.yaml` is one pause pod, `gb300-dra`. It tolerates
+`kwok.x-k8s.io/node=fake:NoSchedule` and references ResourceClaim
+`gb300-gpu`. It does not request `nvidia.com/gpu` and it does not set a
+nodeSelector. The container is `registry.k8s.io/pause:3.10`. KWOK marks the
+pod Running. There is still no GPU.
+
+The claim asks DeviceClass `nvidia-gb300` for one device. The scheduler
+allocates device `gpu-0` from pool `nvidia-gb300` and sets the claim's node
+selector to that node. `kubectl get pod -o wide` shows NODE `nvidia-gb300`.
+
+DeviceClass, ResourceSlice, and ResourceClaim replace the extended resource:
+
+- An extended resource is a count on the node. Both NVIDIA nodes advertise
+  `nvidia.com/gpu`, so a request of 1 fits either one. The product label is
+  a second field the pod has to set itself.
+- A DeviceClass is that category without a count. `nvidia-gb300` and
+  `nvidia-b300` share driver `gpu.nvidia.kuncoro.io`. The CEL selector
+  reads attribute `product`. GB300 and B300 are different attributes, not
+  different resource names. `amd-gpu` selects driver `gpu.amd.kuncoro.io`
+  and `google-tpu` selects driver `tpu.google.kuncoro.io`, the same split
+  that `amd.com/gpu` and `google.com/tpu` were doing as extended resources.
+- A ResourceSlice is the inventory. Each KWOK node publishes 8 devices on
+  one static slice, tied to that node with `nodeName`. The scheduler reads
+  the slices. No driver is installed to prepare a device.
+- A ResourceClaim is the request. `gb300-gpu` asks for one device from
+  class `nvidia-gb300`. The scheduler picks the device and the node. The
+  pod follows the claim.
 
 This is the only pod this slice adds. It is not gang scheduling and it does
 not install a queue.
