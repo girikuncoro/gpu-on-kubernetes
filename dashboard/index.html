@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>GPU lab</title>
+  <style>
+    body { font-family: ui-sans-serif, system-ui, sans-serif; margin: 24px; color: #1c1917; background: #fafaf9; }
+    h1 { font-size: 22px; margin: 0 0 4px; }
+    p.note { margin: 0 0 20px; color: #57534e; }
+    section { background: white; border: 1px solid #e7e5e4; border-radius: 8px; padding: 16px 18px; margin: 0 0 16px; }
+    h2 { font-size: 18px; margin: 0 0 12px; }
+    h3 { font-size: 14px; margin: 14px 0 6px; }
+    table { border-collapse: collapse; width: 100%; font-size: 14px; }
+    th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid #e7e5e4; }
+    th { color: #57534e; font-weight: 600; }
+    .bad { color: #9f1239; }
+    .err { color: #9f1239; }
+    button { margin-left: 12px; }
+  </style>
+</head>
+<body>
+  <h1>Allocated devices</h1>
+  <p class="note">Counts are devices reserved by a running pod. They are not hardware utilization. Capacity comes from ResourceSlices.</p>
+  <p><button id="reload" type="button">Reload</button></p>
+  <div id="out"></div>
+  <script>
+    function cell(text) { return "<td>" + text + "</td>"; }
+    function row(cells) { return "<tr>" + cells.map(cell).join("") + "</tr>"; }
+    function table(headers, rows) {
+      return "<table><thead><tr>" + headers.map(function (h) { return "<th>" + h + "</th>"; }).join("") + "</tr></thead><tbody>" + rows.join("") + "</tbody></table>";
+    }
+    function render(clusters) {
+      document.getElementById("out").innerHTML = clusters.map(function (cluster) {
+        if (cluster.error) {
+          return "<section><h2>" + cluster.name + "</h2><p class='err'>" + cluster.error + "</p></section>";
+        }
+        var nodes = table(
+          ["Node", "Rack", "NVLink", "Capacity", "Allocated devices", "Free"],
+          cluster.nodes.map(function (n) {
+            return row([n.node, n.rack || "—", n.nvlink || "—", n.capacity, n.allocated, n.free]);
+          })
+        );
+        var racks = table(
+          ["Rack", "NVLink", "Capacity", "Allocated devices", "Free"],
+          cluster.racks.map(function (n) {
+            return row([n.rack, n.nvlink, n.capacity, n.allocated, n.free]);
+          })
+        );
+        var failures = cluster.failures.length
+          ? table(
+              ["Node", "NVLinkError", "NoSchedule taint"],
+              cluster.failures.map(function (n) {
+                return "<tr class='bad'>" + cell(n.node) + cell(n.nvlinkError ? "True" : "False") + cell(n.failureTaints.join(", ") || "—") + "</tr>";
+              })
+            )
+          : "<p>No NVLinkError and no extra NoSchedule taint.</p>";
+        var queues = cluster.queues.installed
+          ? table(
+              ["ClusterQueue", "Admitted", "Waiting", "Nominal quota"],
+              cluster.queues.items.map(function (q) {
+                var quota = q.quotas.map(function (part) {
+                  return part.flavor + " " + part.resource + " " + part.nominalQuota;
+                }).join("; ");
+                return row([q.name, q.admitted, q.waiting, quota || "—"]);
+              })
+            )
+          : "<p>" + cluster.queues.note + "</p>";
+        var free = "<p>Free capacity: " + cluster.totals.free + " of " + cluster.totals.capacity + " devices. Allocated devices: " + cluster.totals.allocated + ".</p>";
+        return "<section><h2>" + cluster.name + "</h2><p class='note'>" + cluster.context + "</p>"
+          + "<h3>Allocated devices by node</h3>" + nodes
+          + "<h3>Allocated devices by rack and NVLink domain</h3>" + racks
+          + "<h3>Node failures</h3>" + failures
+          + "<h3>Queues</h3>" + queues
+          + "<h3>Free capacity</h3>" + free
+          + "</section>";
+      }).join("");
+    }
+    function load() {
+      fetch("/api/clusters").then(function (res) { return res.json(); }).then(render);
+    }
+    document.getElementById("reload").addEventListener("click", load);
+    load();
+  </script>
+</body>
+</html>
