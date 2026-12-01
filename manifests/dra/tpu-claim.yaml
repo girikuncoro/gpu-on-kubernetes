@@ -1,0 +1,12 @@
+apiVersion: resource.k8s.io/v1
+kind: ResourceClaim
+metadata:
+  name: tpu-device
+spec:
+  devices:
+    requests:
+      - name: tpu
+        exactly:
+          deviceClassName: google-tpu
+          allocationMode: ExactCount
+          count: 1

@@ -10,7 +10,8 @@ plugin, or driver. Section 4 schedules one pause pod onto the GB300
 node. Section 5 claims one GB300 device with DRA. Section 6 runs one
 JobSet gang. Section 7 adds two Kueue queues. Section 8 places a
 JobSet inside one NVLink domain. Section 9 runs a simulated
-inference server with LeaderWorkerSet.
+inference server with LeaderWorkerSet. Section 10 schedules one
+pause pod onto the TPU node.
 
 The four nodes:
 
@@ -349,6 +350,23 @@ curl returns the completion.
 kubectl get pods -l app=gb300-infer -o wide
 kubectl get podgroups.scheduling.k8s.io -l leaderworkerset.sigs.k8s.io/name=gb300-infer -o custom-columns='NAME:.metadata.name,KEY:.spec.schedulingConstraints.topology[0].key,MIN:.spec.schedulingPolicy.gang.minCount'
 ```
+
+### 10. One pause pod on the TPU
+
+DeviceClass `google-tpu` selects driver `tpu.google.kuncoro.io`. The only
+slice for that driver is on node `google-tpu`. The pod does not request
+`nvidia.com/gpu`.
+
+```bash
+kubectl apply -f manifests/dra/tpu-claim.yaml
+kubectl apply -f manifests/dra/tpu-pod.yaml
+kubectl get pod tpu-pause -o wide
+kubectl get resourceclaim tpu-device -o jsonpath='pool={.status.allocation.devices.results[0].pool} device={.status.allocation.devices.results[0].device} driver={.status.allocation.devices.results[0].driver}{"\n"}'
+```
+
+`tpu-pause` is one pause container. It tolerates
+`kwok.x-k8s.io/node=fake:NoSchedule` and claims one device from
+`tpu-device`. The scheduler places it on `google-tpu`.
 
 ### Tear down
 
