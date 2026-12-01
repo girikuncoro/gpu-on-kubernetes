@@ -11,8 +11,7 @@ node. Section 5 claims one GB300 device with DRA. Section 6 runs one
 JobSet gang. Section 7 adds two Kueue queues. Section 8 places a
 JobSet inside one NVLink domain. Section 9 runs a simulated
 inference server with LeaderWorkerSet. Section 10 schedules one
-pause pod onto the TPU node. Section 11 records an NVLink
-failure and one unhealthy GPU.
+pause pod onto the TPU node. Section 11 records an NVLink failure.
 
 The four nodes:
 
@@ -378,15 +377,7 @@ not installed. The nodes are KWOK, so they do not run that process.
 `NVLinkError` is `True`, and it has taint
 `nvlink.kuncoro.io/error=true:NoSchedule` plus the KWOK taint.
 `nvlink-error-pause` selects that node and tolerates only the KWOK taint,
-so it stays `Pending`.
-
-`gpu-rack-c-c2-0` is domain `c2` with two GB300 devices. Kubernetes 1.37
-has no separate unhealthy flag on a device. The field the scheduler honors
-is `spec.devices[].taints`. `gpu-0` is tainted
-`gpu.kuncoro.io/unhealthy=true:NoSchedule`. `gpu-1` is not.
-`gpu-unhealthy-pause` asks only for the tainted device and stays
-`Pending`. `gpu-healthy-pause` asks for `gpu-1` and runs on
-`gpu-rack-c-c2-0`.
+so it stays `Pending`. Nobody files a claim for a broken device.
 
 The healthy `a1`, `a2`, and `b1` nodes are unchanged.
 
@@ -395,9 +386,7 @@ kubectl apply -f manifests/failures/nodes.yaml
 kubectl apply --server-side --subresource=status -f manifests/failures/nodes.yaml
 kubectl apply -f manifests/failures/slices.yaml
 kubectl apply -f manifests/failures/nvlink-pod.yaml
-kubectl apply -f manifests/failures/gpu-claims.yaml
-kubectl apply -f manifests/failures/gpu-pods.yaml
-kubectl describe pod nvlink-error-pause gpu-unhealthy-pause
+kubectl describe pod nvlink-error-pause
 ```
 
 ### Tear down
