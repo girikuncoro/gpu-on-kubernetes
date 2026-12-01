@@ -1,0 +1,57 @@
+apiVersion: resource.k8s.io/v1
+kind: ResourceSlice
+metadata:
+  name: gpu-rack-c-c1-0-gpus
+spec:
+  driver: gpu.nvidia.kuncoro.io
+  pool:
+    name: gpu-rack-c-c1-0
+    generation: 1
+    resourceSliceCount: 1
+  nodeName: gpu-rack-c-c1-0
+  devices:
+    - name: gpu-0
+      attributes:
+        product:
+          string: GB300
+        rack:
+          string: rack-c
+        nvlink:
+          string: c1
+---
+apiVersion: resource.k8s.io/v1
+kind: ResourceSlice
+metadata:
+  name: gpu-rack-c-c2-0-gpus
+spec:
+  driver: gpu.nvidia.kuncoro.io
+  pool:
+    name: gpu-rack-c-c2-0
+    generation: 1
+    resourceSliceCount: 1
+  nodeName: gpu-rack-c-c2-0
+  devices:
+    - name: gpu-0
+      attributes:
+        product:
+          string: GB300
+        rack:
+          string: rack-c
+        nvlink:
+          string: c2
+        slot:
+          string: bad
+      taints:
+        - key: gpu.kuncoro.io/unhealthy
+          value: "true"
+          effect: NoSchedule
+    - name: gpu-1
+      attributes:
+        product:
+          string: GB300
+        rack:
+          string: rack-c
+        nvlink:
+          string: c2
+        slot:
+          string: good

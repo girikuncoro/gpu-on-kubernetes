@@ -1,0 +1,31 @@
+apiVersion: resource.k8s.io/v1
+kind: ResourceClaim
+metadata:
+  name: gpu-unhealthy
+spec:
+  devices:
+    requests:
+      - name: gpu
+        exactly:
+          deviceClassName: nvidia-gb300
+          allocationMode: ExactCount
+          count: 1
+          selectors:
+            - cel:
+                expression: has(device.attributes["gpu.nvidia.kuncoro.io"].slot) && device.attributes["gpu.nvidia.kuncoro.io"].slot == "bad"
+---
+apiVersion: resource.k8s.io/v1
+kind: ResourceClaim
+metadata:
+  name: gpu-healthy
+spec:
+  devices:
+    requests:
+      - name: gpu
+        exactly:
+          deviceClassName: nvidia-gb300
+          allocationMode: ExactCount
+          count: 1
+          selectors:
+            - cel:
+                expression: has(device.attributes["gpu.nvidia.kuncoro.io"].slot) && device.attributes["gpu.nvidia.kuncoro.io"].slot == "good"
