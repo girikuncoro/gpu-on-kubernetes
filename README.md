@@ -39,14 +39,27 @@ You need Docker, [kind](https://kind.sigs.k8s.io/docs/user/quick-start/#installa
 and kubectl. This was checked with kind v0.33.0 (node image v1.37.0),
 kubectl v1.37.3, and KWOK v0.8.0.
 
-### 1. Create the cluster
+### 1. Create the clusters
 
 ```bash
 scripts/create-cluster.sh
 ```
 
-This starts one kind control-plane container. That container is the only real
-node. Its kubeconfig context is `kind-gpu-lab`.
+With no argument this starts three kind clusters. The provider is the
+cluster. Driver names stay `gpu.nvidia.kuncoro.io`, `gpu.amd.kuncoro.io`,
+and `tpu.google.kuncoro.io`.
+
+| Cluster | Context |
+| --- | --- |
+| `nebius-gpu-labs` | `kind-nebius-gpu-labs` |
+| `coreweave-gpu-labs` | `kind-coreweave-gpu-labs` |
+| `onprem-gpu-labs` | `kind-onprem-gpu-labs` |
+
+Pass one name to create only that cluster: `scripts/create-cluster.sh nebius-gpu-labs`.
+Each cluster's only real node is its control plane. `scripts/install-kwok.sh`
+and `scripts/apply-nodes.sh` take the same optional name and otherwise run
+on all three. `scripts/install-jobset.sh`, `scripts/install-kueue.sh`, and
+`scripts/install-lws.sh` default to `nebius-gpu-labs`.
 
 ### 2. Install KWOK
 
@@ -80,7 +93,7 @@ run a pod), and the capacity above.
 
 `kubectl get nodes -o wide` should show five Ready nodes:
 
-- `gpu-lab-control-plane` with a real kubelet version (`v1.37.x` here). That
+- `<cluster>-control-plane` with a real kubelet version (`v1.37.x` here). That
   row is kind, not an accelerator.
 - `nvidia-gb300`, `nvidia-b300`, `amd-gpu`, and `google-tpu` with version
   `kwok-v0.8.0` and role `agent`. KWOK fills the internal IP, and the four
@@ -109,7 +122,7 @@ shows TPU `8`. The control-plane row is empty across those three columns.
 kind's kube-proxy and kindnet DaemonSets tolerate every taint, so a copy of
 each is scheduled onto the fake nodes. KWOK's pod stage then marks those
 copies Running. They are not processes. The real kube-proxy and kindnet pods
-are the ones on `gpu-lab-control-plane`.
+are the ones on `<cluster>-control-plane`.
 
 ### 4. Schedule one pod on GB300
 
@@ -190,9 +203,9 @@ not install a queue.
 `kind/cluster.yaml` turns on `GenericWorkload`,
 `TopologyAwareWorkloadScheduling`, and `DRAWorkloadResourceClaims`, and it
 serves `scheduling.k8s.io/v1beta1`. JobSet's gang policy creates a
-`PodGroup` in that API. `scripts/create-cluster.sh` uses the file only when
-`gpu-lab` does not already exist. Recreate the cluster if it was created
-before this section.
+`PodGroup` in that API. `scripts/create-cluster.sh` passes `--name` and
+uses this file for every new cluster. Recreate a cluster that was created
+before these feature gates.
 
 ```bash
 scripts/install-jobset.sh

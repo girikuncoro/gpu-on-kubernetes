@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-CLUSTER_NAME="gpu-lab"
+CLUSTER_NAME="${1:-nebius-gpu-labs}"
 JOBSET_VERSION="v0.13.1"
 
 kubectl config use-context "kind-${CLUSTER_NAME}"
