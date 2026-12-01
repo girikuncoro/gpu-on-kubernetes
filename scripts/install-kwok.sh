@@ -1,11 +1,17 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-CLUSTER_NAME="gpu-lab"
+LABS=(nebius-gpu-labs coreweave-gpu-labs onprem-gpu-labs)
 KWOK_VERSION="v0.8.0"
 KWOK_IMAGE="registry.k8s.io/kwok/kwok:${KWOK_VERSION}"
 
-kubectl config use-context "kind-${CLUSTER_NAME}"
+if [[ $# -eq 0 ]]; then
+  set -- "${LABS[@]}"
+fi
+
+install_one() {
+  local CLUSTER_NAME="$1"
+  kubectl config use-context "kind-${CLUSTER_NAME}"
 
 kubectl apply -f "https://github.com/kubernetes-sigs/kwok/releases/download/${KWOK_VERSION}/kwok.yaml"
 
@@ -40,3 +46,8 @@ if [[ "${ready}" -ne 1 ]]; then
 fi
 
 kubectl -n kube-system get pods -l app=kwok-controller
+}
+
+for CLUSTER_NAME in "$@"; do
+  install_one "${CLUSTER_NAME}"
+done

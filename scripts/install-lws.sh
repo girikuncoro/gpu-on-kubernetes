@@ -2,7 +2,7 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-CLUSTER_NAME="gpu-lab"
+CLUSTER_NAME="${1:-nebius-gpu-labs}"
 LWS_VERSION="v1.0.0"
 
 kubectl config use-context "kind-${CLUSTER_NAME}"
