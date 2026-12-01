@@ -1,0 +1,44 @@
+apiVersion: v1
+kind: Node
+metadata:
+  name: gpu-rack-c-c1-0
+  annotations:
+    kwok.x-k8s.io/node: fake
+  labels:
+    kubernetes.io/arch: amd64
+    kubernetes.io/os: linux
+    kubernetes.io/hostname: gpu-rack-c-c1-0
+    node-role.kubernetes.io/agent: ""
+    type: kwok
+    nvidia.com/gpu.product: GB300
+    topology.kuncoro.io/fabric: nvlink
+    topology.kuncoro.io/rack: rack-c
+    topology.kuncoro.io/nvlink: c1
+spec:
+  taints:
+    - key: kwok.x-k8s.io/node
+      value: fake
+      effect: NoSchedule
+    - key: nvlink.kuncoro.io/error
+      value: "true"
+      effect: NoSchedule
+status:
+  conditions:
+    - type: Ready
+      status: "True"
+      reason: KubeletReady
+      message: kubelet is posting ready status
+    - type: NVLinkError
+      status: "True"
+      reason: NvLinkDown
+      message: NVLink is down
+  capacity:
+    cpu: "8"
+    memory: 32Gi
+    pods: "32"
+    nvidia.com/gpu: "1"
+  allocatable:
+    cpu: "8"
+    memory: 32Gi
+    pods: "32"
+    nvidia.com/gpu: "1"
