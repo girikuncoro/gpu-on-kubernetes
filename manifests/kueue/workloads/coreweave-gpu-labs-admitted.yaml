@@ -5,6 +5,7 @@ metadata:
   namespace: default
   labels:
     kueue.x-k8s.io/queue-name: training
+    kueue.x-k8s.io/priority-class: training
 spec:
   parallelism: 1
   completions: 1
@@ -40,6 +41,7 @@ metadata:
   namespace: default
   labels:
     kueue.x-k8s.io/queue-name: inference
+    kueue.x-k8s.io/priority-class: inference
 spec:
   parallelism: 1
   completions: 1
@@ -75,6 +77,7 @@ metadata:
   namespace: default
   labels:
     kueue.x-k8s.io/queue-name: inference
+    kueue.x-k8s.io/priority-class: inference
 spec:
   parallelism: 1
   completions: 1
