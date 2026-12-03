@@ -2,81 +2,565 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <title>GPU lab</title>
+  <title>GPU lab floor</title>
   <style>
-    body { font-family: ui-sans-serif, system-ui, sans-serif; margin: 24px; color: #1c1917; background: #fafaf9; }
-    h1 { font-size: 22px; margin: 0 0 4px; }
-    p.note { margin: 0 0 20px; color: #57534e; }
-    section { background: white; border: 1px solid #e7e5e4; border-radius: 8px; padding: 16px 18px; margin: 0 0 16px; }
-    h2 { font-size: 18px; margin: 0 0 12px; }
-    h3 { font-size: 14px; margin: 14px 0 6px; }
-    table { border-collapse: collapse; width: 100%; font-size: 14px; }
-    th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid #e7e5e4; }
-    th { color: #57534e; font-weight: 600; }
-    .bad { color: #9f1239; }
+    :root {
+      color-scheme: light;
+      --ink: #1c1917;
+      --muted: #57534e;
+      --paper: #f4f0e6;
+      --floor: #e7e1d4;
+      --line: #1c1917;
+      --card: #fffcf7;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      color: var(--ink);
+      background: var(--paper);
+      font: 14px/1.4 ui-sans-serif, system-ui, sans-serif;
+    }
+    header.top {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 16px 28px;
+      align-items: end;
+      padding: 20px 24px 12px;
+    }
+    h1 { font-size: 22px; letter-spacing: -0.02em; margin: 0; }
+    .lede { margin: 4px 0 0; color: var(--muted); max-width: 68ch; }
+    button.reload, .bay {
+      font: inherit;
+      color: inherit;
+    }
+    button.reload {
+      height: 34px;
+      padding: 0 14px;
+      border: 1px solid var(--line);
+      background: white;
+      border-radius: 2px;
+      cursor: pointer;
+    }
+    .legend {
+      grid-column: 1 / -1;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px 14px;
+      padding: 10px 12px;
+      background: var(--card);
+      border: 1px solid #d6d0c4;
+    }
+    .swatch {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      color: var(--muted);
+      font-size: 12px;
+    }
+    .chip {
+      width: 22px;
+      height: 16px;
+      border: 1px solid var(--line);
+      display: inline-block;
+    }
+    .layout {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 320px;
+      gap: 16px;
+      padding: 0 24px 28px;
+      align-items: start;
+    }
+    .hall {
+      background: var(--card);
+      border: 1px solid #d6d0c4;
+      margin: 0 0 16px;
+    }
+    .hall-head { padding: 14px 16px 10px; border-bottom: 1px solid #e7e1d4; }
+    h2 { margin: 0; font-size: 18px; letter-spacing: -0.02em; }
+    .context { margin: 2px 0 10px; color: var(--muted); font-family: ui-monospace, monospace; font-size: 12px; }
+    .summary { display: flex; flex-wrap: wrap; gap: 8px; }
+    .stat {
+      min-width: 108px;
+      padding: 8px 10px;
+      background: #f7f4ee;
+      border: 1px solid #e7e1d4;
+    }
+    .stat b { display: block; font-size: 18px; letter-spacing: -0.03em; }
+    .stat span { color: var(--muted); font-size: 11px; letter-spacing: 0.04em; text-transform: uppercase; }
+    .stat.alert { background: #fff1f2; border-color: #fecdd3; }
+    .stat.alert b { color: #9f1239; }
+    .floor { padding: 14px; background: linear-gradient(#efeae0, #e7e1d4); }
+    .floor-plan {
+      display: flex;
+      align-items: stretch;
+      gap: 0;
+      overflow-x: auto;
+      padding: 8px;
+      background:
+        linear-gradient(#d9d3c6, #d9d3c6) 0 0 / 100% 8px no-repeat,
+        linear-gradient(#d9d3c6, #d9d3c6) 0 100% / 100% 8px no-repeat,
+        #efeae0;
+    }
+    .rack {
+      background: #fbfaf6;
+      border: 1px solid var(--line);
+      padding: 10px;
+      min-width: 180px;
+    }
+    .rack h3, .base-bay h3, .queues h3 { margin: 0; font-size: 13px; letter-spacing: 0.08em; text-transform: uppercase; }
+    .rack p, .base-bay p, .queue-note, .absent { margin: 2px 0 8px; color: var(--muted); font-size: 12px; }
+    .domains { display: flex; gap: 10px; }
+    .domain h4 { margin: 0 0 6px; font-size: 11px; font-weight: 650; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+    .bays { display: flex; gap: 6px; align-items: stretch; }
+    .aisle {
+      width: 42px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: repeating-linear-gradient(90deg, transparent 0 8px, rgba(28, 25, 23, 0.08) 8px 9px);
+    }
+    .aisle span {
+      writing-mode: vertical-rl;
+      transform: rotate(180deg);
+      font-size: 10px;
+      letter-spacing: 0.22em;
+      text-transform: uppercase;
+      color: #6b6458;
+    }
+    .bay {
+      width: 158px;
+      text-align: left;
+      border: 1px solid var(--line);
+      padding: 8px;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      border-radius: 0;
+    }
+    .bay:focus-visible, .bay.selected { outline: 3px solid #0f172a; outline-offset: 2px; }
+    .bay-id { font: 11px/1.25 ui-monospace, monospace; word-break: break-all; }
+    .bay-top { display: flex; justify-content: space-between; gap: 6px; align-items: start; }
+    .product { font-size: 10px; letter-spacing: 0.04em; text-transform: uppercase; opacity: 0.8; }
+    .badges { display: flex; flex-wrap: wrap; gap: 3px; min-height: 16px; }
+    .badge {
+      font-size: 9px;
+      letter-spacing: 0.08em;
+      font-weight: 700;
+      padding: 1px 4px;
+      border: 1px solid currentColor;
+    }
+    .slots { display: grid; grid-template-columns: repeat(4, 16px); gap: 3px; }
+    .slot {
+      width: 16px;
+      height: 16px;
+      border: 1px solid rgba(28, 25, 23, 0.45);
+      position: relative;
+    }
+    .slot.held::after {
+      content: "";
+      position: absolute;
+      width: 5px;
+      height: 5px;
+      border-radius: 50%;
+      background: #111;
+      top: 5px;
+      left: 5px;
+    }
+    .fill { height: 6px; background: rgba(255, 255, 255, 0.45); border: 1px solid rgba(28, 25, 23, 0.25); }
+    .fill > i { display: block; height: 100%; background: rgba(28, 25, 23, 0.72); }
+    .bay-meta { font-size: 11px; }
+    .base-bay { margin-top: 12px; padding: 10px; background: #fbfaf6; border: 1px dashed #78716c; }
+    .queues { padding: 12px 16px 16px; border-top: 1px solid #e7e1d4; }
+    .queue-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .queue {
+      border: 1px solid #d6d0c4;
+      padding: 10px;
+      background: #fbfaf6;
+    }
+    .queue.training { border-top: 4px solid #1d4ed8; }
+    .queue.inference { border-top: 4px solid #0f766e; }
+    .queue.other { border-top: 4px solid #78716c; }
+    .queue header { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+    .qname { font: 600 14px/1.2 ui-monospace, monospace; }
+    .qstate { font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+    .queue dl { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 10px; margin: 8px 0; }
+    .queue dt { color: var(--muted); font-size: 10px; letter-spacing: 0.06em; text-transform: uppercase; }
+    .queue dd { margin: 0; font-variant-numeric: tabular-nums; }
+    .bar { height: 10px; background: #e7e1d4; border: 1px solid #a8a29e; }
+    .bar > i { display: block; height: 100%; background: #1d4ed8; }
+    .queue.inference .bar > i { background: #0f766e; }
+    .bar-label { margin: 4px 0 0; font-size: 12px; color: var(--muted); }
+    .locals { margin-top: 10px; }
+    .locals table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    .locals th, .locals td { text-align: left; padding: 4px 6px; border-bottom: 1px solid #e7e1d4; }
+    .locals th { color: var(--muted); font-size: 11px; letter-spacing: 0.04em; text-transform: uppercase; }
+    .inspector {
+      position: sticky;
+      top: 12px;
+      background: #1c1917;
+      color: #f5f5f4;
+      padding: 14px;
+      min-height: 220px;
+    }
+    .inspector h2 { font-size: 13px; letter-spacing: 0.08em; text-transform: uppercase; color: #d6d3d1; }
+    .inspector .empty { color: #a8a29e; }
+    .inspector dl { margin: 8px 0; }
+    .inspector dt { color: #a8a29e; font-size: 10px; letter-spacing: 0.06em; text-transform: uppercase; margin-top: 8px; }
+    .inspector dd { margin: 0; font-family: ui-monospace, monospace; font-size: 12px; word-break: break-word; }
+    .tip {
+      position: fixed;
+      z-index: 5;
+      max-width: 280px;
+      padding: 8px 10px;
+      background: #1c1917;
+      color: #fafaf9;
+      font-size: 12px;
+      pointer-events: none;
+      box-shadow: 0 8px 20px rgba(0, 0, 0, 0.18);
+    }
+    .tip b { display: block; font-family: ui-monospace, monospace; }
     .err { color: #9f1239; }
-    button { margin-left: 12px; }
+    .state-idle { background: #d9f2e4; color: #14532d; }
+    .heat-1 { background: #fde68a; color: #713f12; }
+    .heat-2 { background: #fdba74; color: #7c2d12; }
+    .heat-3 { background: #f97316; color: #431407; }
+    .state-full, .heat-4 { background: #7f1d1d; color: #fff7ed; }
+    .state-banned {
+      background: repeating-linear-gradient(135deg, #6d28d9 0 7px, #4c1d95 7px 14px);
+      color: #f5f3ff;
+    }
+    .state-failed { background: #be123c; color: #fff1f2; }
+    .state-failed-banned {
+      background: repeating-linear-gradient(135deg, #be123c 0 8px, #5b21b6 8px 16px);
+      color: #fff;
+    }
+    .slot.free { background: #f8faf8; }
+    .slot.held.heat-1 { background: #facc15; }
+    .slot.held.heat-2 { background: #ea580c; }
+    .slot.held.heat-3 { background: #c2410c; }
+    .slot.held.heat-4 { background: #451a1a; }
+    .bay.state-partial-1 .slot.free { background: #fffbeb; }
+    .bay.state-partial-2 .slot.free { background: #fff7ed; }
+    .bay.state-partial-3 .slot.free { background: #ffedd5; }
+    .bay.state-full .slot.free { background: #fecaca; }
+    @media (max-width: 980px) {
+      .layout { grid-template-columns: 1fr; }
+      .inspector { position: static; }
+      .queue-grid { grid-template-columns: 1fr; }
+    }
   </style>
 </head>
 <body>
-  <h1>Allocated devices</h1>
-  <p class="note">Counts are devices reserved by a running pod. They are not hardware utilization. Capacity comes from ResourceSlices.</p>
-  <p><button id="reload" type="button">Reload</button></p>
-  <div id="out"></div>
+  <header class="top">
+    <div>
+      <h1>GPU lab floor</h1>
+      <p class="lede">Allocated devices are reserved by a running pod. Capacity comes from ResourceSlices. The colors are not hardware utilization.</p>
+    </div>
+    <button class="reload" id="reload" type="button">Reload</button>
+    <div class="legend" id="legend">
+      <span class="swatch"><i class="chip state-idle"></i>Idle, 0% allocated</span>
+      <span class="swatch"><i class="chip heat-1"></i>Partial, up to 33%</span>
+      <span class="swatch"><i class="chip heat-2"></i>Partial, up to 67%</span>
+      <span class="swatch"><i class="chip heat-3"></i>Partial, under 100%</span>
+      <span class="swatch"><i class="chip state-full"></i>Fully allocated</span>
+      <span class="swatch"><i class="chip state-banned"></i>Banned, extra NoSchedule</span>
+      <span class="swatch"><i class="chip state-failed"></i>Failed</span>
+      <span class="swatch"><i class="chip state-failed-banned"></i>Failed and banned</span>
+    </div>
+  </header>
+  <div class="layout">
+    <main id="floors"></main>
+    <aside class="inspector" id="inspector">
+      <h2>Inspector</h2>
+      <p class="empty">Hover or click a node bay.</p>
+    </aside>
+  </div>
+  <div class="tip" id="tip" hidden></div>
   <script>
-    function cell(text) { return "<td>" + text + "</td>"; }
-    function row(cells) { return "<tr>" + cells.map(cell).join("") + "</tr>"; }
-    function table(headers, rows) {
-      return "<table><thead><tr>" + headers.map(function (h) { return "<th>" + h + "</th>"; }).join("") + "</tr></thead><tbody>" + rows.join("") + "</tbody></table>";
+    var data = [];
+    var pinned = null;
+    var labels = {
+      idle: "Idle",
+      partial: "Partial",
+      full: "Fully allocated",
+      banned: "Banned",
+      failed: "Failed",
+      "failed-banned": "Failed and banned"
+    };
+    var baseOrder = ["nvidia-gb300", "nvidia-b300", "amd-gpu", "google-tpu"];
+
+    function esc(value) {
+      return String(value == null ? "" : value)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
     }
-    function render(clusters) {
-      document.getElementById("out").innerHTML = clusters.map(function (cluster) {
-        if (cluster.error) {
-          return "<section><h2>" + cluster.name + "</h2><p class='err'>" + cluster.error + "</p></section>";
-        }
-        var nodes = table(
-          ["Node", "Rack", "NVLink", "Capacity", "Allocated devices", "Free"],
-          cluster.nodes.map(function (n) {
-            return row([n.node, n.rack || "—", n.nvlink || "—", n.capacity, n.allocated, n.free]);
-          })
-        );
-        var racks = table(
-          ["Rack", "NVLink", "Capacity", "Allocated devices", "Free"],
-          cluster.racks.map(function (n) {
-            return row([n.rack, n.nvlink, n.capacity, n.allocated, n.free]);
-          })
-        );
-        var failures = cluster.failures.length
-          ? table(
-              ["Node", "NVLinkError", "NoSchedule taint"],
-              cluster.failures.map(function (n) {
-                return "<tr class='bad'>" + cell(n.node) + cell(n.nvlinkError ? "True" : "False") + cell(n.failureTaints.join(", ") || "—") + "</tr>";
-              })
-            )
-          : "<p>No NVLinkError and no extra NoSchedule taint.</p>";
-        var queues = cluster.queues.installed
-          ? table(
-              ["ClusterQueue", "Admitted", "Waiting", "Nominal quota"],
-              cluster.queues.items.map(function (q) {
-                var quota = q.quotas.map(function (part) {
-                  return part.flavor + " " + part.resource + " " + part.nominalQuota;
-                }).join("; ");
-                return row([q.name, q.admitted, q.waiting, quota || "—"]);
-              })
-            )
-          : "<p>" + cluster.queues.note + "</p>";
-        var free = "<p>Free capacity: " + cluster.totals.free + " of " + cluster.totals.capacity + " devices. Allocated devices: " + cluster.totals.allocated + ".</p>";
-        return "<section><h2>" + cluster.name + "</h2><p class='note'>" + cluster.context + "</p>"
-          + "<h3>Allocated devices by node</h3>" + nodes
-          + "<h3>Allocated devices by rack and NVLink domain</h3>" + racks
-          + "<h3>Node failures</h3>" + failures
-          + "<h3>Queues</h3>" + queues
-          + "<h3>Free capacity</h3>" + free
-          + "</section>";
+
+    function tone(node) {
+      if (node.state === "partial") return "state-partial-" + node.heat + " heat-" + node.heat;
+      if (node.state === "full") return "state-full heat-4";
+      return "state-" + node.state;
+    }
+
+    function slotClass(node, slot) {
+      if (node.state === "failed" || node.state === "banned" || node.state === "failed-banned") {
+        return "slot state-" + node.state + (slot.allocated ? " held" : "");
+      }
+      if (!slot.allocated) return "slot free";
+      var heat = node.state === "full" ? 4 : (node.heat || 1);
+      return "slot held heat-" + heat;
+    }
+
+    function badges(node) {
+      if (node.state === "failed-banned") return '<span class="badge">Failed</span><span class="badge">Banned</span>';
+      if (node.state === "failed") return '<span class="badge">Failed</span>';
+      if (node.state === "banned") return '<span class="badge">Banned</span>';
+      if (node.state === "full") return '<span class="badge">Full</span>';
+      return "";
+    }
+
+    function bay(node, index) {
+      var slots = node.slots.map(function (slot) {
+        var title = slot.name + (slot.allocated ? " allocated" : " free");
+        return '<i class="' + slotClass(node, slot) + '" title="' + esc(title) + '"></i>';
       }).join("");
+      var width = node.capacity ? Math.round(node.ratio * 100) : 0;
+      return '<button type="button" class="bay ' + tone(node) + '" data-i="' + index + '" data-node="' + esc(node.node) + '">'
+        + '<span class="bay-top"><span class="bay-id">' + esc(node.node) + '</span><span class="product">' + esc(node.product || "accelerator") + '</span></span>'
+        + '<span class="badges">' + badges(node) + '</span>'
+        + '<span class="slots">' + slots + '</span>'
+        + '<span class="fill" title="Allocated devices"><i style="width:' + width + '%"></i></span>'
+        + '<span class="bay-meta">' + node.allocated + '/' + node.capacity + ' allocated devices</span>'
+        + '</button>';
     }
+
+    function groupRacks(nodes) {
+      var racks = {};
+      var base = [];
+      nodes.forEach(function (node) {
+        if (!node.rack) {
+          base.push(node);
+          return;
+        }
+        var rack = racks[node.rack] || (racks[node.rack] = {});
+        var key = node.nvlink || "(no domain)";
+        (rack[key] || (rack[key] = [])).push(node);
+      });
+      base.sort(function (a, b) {
+        var ia = baseOrder.indexOf(a.node);
+        var ib = baseOrder.indexOf(b.node);
+        return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib) || a.node.localeCompare(b.node);
+      });
+      return { racks: racks, base: base };
+    }
+
+    function rackBlock(name, domains, index) {
+      var names = Object.keys(domains).sort();
+      var flat = names.reduce(function (all, key) { return all.concat(domains[key]); }, []);
+      var capacity = flat.reduce(function (sum, node) { return sum + node.capacity; }, 0);
+      var allocated = flat.reduce(function (sum, node) { return sum + node.allocated; }, 0);
+      var body = names.map(function (domain) {
+        var bays = domains[domain].map(function (node) { return bay(node, index); }).join("");
+        return '<div class="domain"><h4>NVLink ' + esc(domain) + '</h4><div class="bays">' + bays + '</div></div>';
+      }).join("");
+      return '<section class="rack"><h3>' + esc(name) + '</h3><p>' + allocated + '/' + capacity + ' allocated devices</p><div class="domains">' + body + '</div></section>';
+    }
+
+    function floorPlan(cluster, index) {
+      var grouped = groupRacks(cluster.nodes);
+      var names = Object.keys(grouped.racks).sort();
+      var parts = [];
+      names.forEach(function (name, order) {
+        if (order) parts.push('<div class="aisle"><span>aisle</span></div>');
+        parts.push(rackBlock(name, grouped.racks[name], index));
+      });
+      var base = grouped.base.map(function (node) { return bay(node, index); }).join("");
+      return '<div class="floor"><div class="floor-plan">' + parts.join("") + '</div>'
+        + '<section class="base-bay"><h3>Base accelerators</h3><p>No topology.kuncoro.io/rack label</p><div class="bays">' + base + '</div></section></div>';
+    }
+
+    function blankQueue(role) {
+      return '<article class="queue ' + role + '"><header><span class="qname">' + role + '</span><span class="qstate">Not installed</span></header>'
+        + '<dl><div><dt>Quota</dt><dd>—</dd></div><div><dt>Used</dt><dd>—</dd></div><div><dt>Admitted</dt><dd>—</dd></div><div><dt>Waiting</dt><dd>—</dd></div></dl>'
+        + '<div class="bar" aria-hidden="true"><i style="width:0"></i></div>'
+        + '<p class="bar-label">No usage until this queue exists.</p></article>';
+    }
+
+    function quotaText(part) {
+      return part.used + " used of " + part.nominalQuota + " " + (part.resource || "quota");
+    }
+
+    function liveQueue(item) {
+      var role = item.role === "other" ? "other" : item.role;
+      var bars = (item.quotas || []).map(function (part) {
+        var width = part.percent == null ? 0 : Math.max(0, Math.min(100, part.percent));
+        return '<div class="bar"><i style="width:' + width + '%"></i></div><p class="bar-label">' + esc(quotaText(part)) + '</p>';
+      }).join("");
+      if (!bars) bars = '<p class="bar-label">No nominal quota on this ClusterQueue.</p>';
+      return '<article class="queue ' + role + '"><header><span class="qname">' + esc(item.name) + '</span><span class="qstate">' + esc(role) + '</span></header>'
+        + '<dl><div><dt>Quota</dt><dd>' + esc((item.quotas || []).map(function (part) { return part.nominalQuota + " " + part.resource; }).join(", ") || "—") + '</dd></div>'
+        + '<div><dt>Used</dt><dd>' + esc((item.quotas || []).map(function (part) { return part.used; }).join(", ") || "—") + '</dd></div>'
+        + '<div><dt>Admitted</dt><dd>' + item.admitted + '</dd></div>'
+        + '<div><dt>Waiting</dt><dd>' + item.waiting + '</dd></div></dl>'
+        + bars + '</article>';
+    }
+
+    function namedOrBlank(items, role) {
+      var found = items.filter(function (item) { return item.role === role; });
+      if (!found.length) {
+        return '<article class="queue ' + role + '"><header><span class="qname">' + role + '</span><span class="qstate">No ClusterQueue</span></header>'
+          + '<p class="bar-label">No ClusterQueue named ' + role + ' on this cluster.</p></article>';
+      }
+      return found.map(liveQueue).join("");
+    }
+
+    function queues(cluster) {
+      var q = cluster.queues;
+      if (!q.installed) {
+        return '<section class="queues"><h3>Queues</h3><p class="absent">Queues are not installed.</p><div class="queue-grid">'
+          + blankQueue("training") + blankQueue("inference")
+          + '</div><p class="queue-note">Quota, used, admitted, and waiting stay blank. They are not zero.</p></section>';
+      }
+      var items = q.clusterQueues || [];
+      var others = items.filter(function (item) { return item.role === "other"; }).map(liveQueue).join("");
+      var locals = q.localQueues || [];
+      var localTable = locals.length
+        ? '<div class="locals"><table><thead><tr><th>LocalQueue</th><th>Namespace</th><th>ClusterQueue</th><th>Admitted</th><th>Waiting</th></tr></thead><tbody>'
+          + locals.map(function (item) {
+            return '<tr><td>' + esc(item.name) + '</td><td>' + esc(item.namespace) + '</td><td>' + esc(item.clusterQueue) + '</td><td>' + item.admitted + '</td><td>' + item.waiting + '</td></tr>';
+          }).join("") + '</tbody></table></div>'
+        : '<p class="queue-note">No LocalQueues.</p>';
+      return '<section class="queues"><h3>Queues</h3><div class="queue-grid">'
+        + namedOrBlank(items, "training") + namedOrBlank(items, "inference") + others
+        + '</div>' + localTable + '</section>';
+    }
+
+    function summary(cluster) {
+      var t = cluster.totals;
+      var queue = cluster.queues.installed ? "Installed" : "Not installed";
+      var both = t.failedBanned ? '<div class="stat alert"><b>' + t.failedBanned + '</b><span>Failed and banned</span></div>' : "";
+      return '<div class="summary">'
+        + '<div class="stat"><b>' + t.free + '</b><span>Free devices</span></div>'
+        + '<div class="stat"><b>' + t.allocated + '</b><span>Allocated devices</span></div>'
+        + '<div class="stat"><b>' + t.capacity + '</b><span>Capacity</span></div>'
+        + '<div class="stat alert"><b>' + t.failed + '</b><span>Failed</span></div>'
+        + '<div class="stat alert"><b>' + t.banned + '</b><span>Banned</span></div>'
+        + both
+        + '<div class="stat"><b>' + queue + '</b><span>Queues</span></div>'
+        + '</div>';
+    }
+
+    function lines(items) {
+      if (!items || !items.length) return "none";
+      return items.map(esc).join("<br>");
+    }
+
+    function conditions(node) {
+      if (!node.conditions.length) return "none";
+      return node.conditions.map(function (cond) {
+        var extra = [cond.reason, cond.message].filter(Boolean).join(" — ");
+        return esc(cond.type + "=" + cond.status + (extra ? " (" + extra + ")" : ""));
+      }).join("<br>");
+    }
+
+    function inspector(cluster, node) {
+      return '<h2>' + esc(node.node) + '</h2>'
+        + '<dl>'
+        + '<dt>Cluster</dt><dd>' + esc(cluster.name) + '</dd>'
+        + '<dt>Rack</dt><dd>' + esc(node.rack || "no rack") + '</dd>'
+        + '<dt>NVLink</dt><dd>' + esc(node.nvlink || "no domain") + '</dd>'
+        + '<dt>Driver</dt><dd>' + esc(node.driver || "none") + '</dd>'
+        + '<dt>Product</dt><dd>' + esc(node.product || "none") + '</dd>'
+        + '<dt>State</dt><dd>' + esc(labels[node.state] || node.state) + '</dd>'
+        + '<dt>Allocated devices</dt><dd>' + node.allocated + ' of ' + node.capacity + '</dd>'
+        + '<dt>Free devices</dt><dd>' + node.free + '</dd>'
+        + '<dt>Ready</dt><dd>' + (node.ready ? "True" : "False") + '</dd>'
+        + '<dt>NVLinkError</dt><dd>' + (node.nvlinkError ? "True" : "False") + '</dd>'
+        + '<dt>Unschedulable</dt><dd>' + (node.unschedulable ? "True" : "False") + '</dd>'
+        + '<dt>Conditions</dt><dd>' + conditions(node) + '</dd>'
+        + '<dt>Taints</dt><dd>' + lines(node.taints) + '</dd>'
+        + '<dt>NoSchedule ban</dt><dd>' + lines(node.failureTaints) + '</dd>'
+        + '</dl>';
+    }
+
+    function find(el) {
+      var index = Number(el.getAttribute("data-i"));
+      var name = el.getAttribute("data-node");
+      var cluster = data[index];
+      if (!cluster || !cluster.nodes) return null;
+      var node = cluster.nodes.find(function (item) { return item.node === name; });
+      if (!node) return null;
+      return { cluster: cluster, node: node };
+    }
+
+    function render() {
+      document.getElementById("floors").innerHTML = data.map(function (cluster, index) {
+        if (cluster.error) {
+          return '<article class="hall"><div class="hall-head"><h2>' + esc(cluster.name) + '</h2><p class="err">' + esc(cluster.error) + '</p></div></article>';
+        }
+        return '<article class="hall"><div class="hall-head"><h2>' + esc(cluster.name) + '</h2><p class="context">' + esc(cluster.context) + '</p>'
+          + summary(cluster) + '</div>' + floorPlan(cluster, index) + queues(cluster) + '</article>';
+      }).join("");
+      if (!pinned) return;
+      data.forEach(function (cluster, index) {
+        if (cluster.name !== pinned.cluster || !cluster.nodes) return;
+        var node = cluster.nodes.find(function (item) { return item.node === pinned.node; });
+        if (!node) return;
+        document.getElementById("inspector").innerHTML = inspector(cluster, node);
+        var match = document.querySelector('.bay[data-i="' + index + '"][data-node="' + pinned.node + '"]');
+        if (match) match.classList.add("selected");
+      });
+    }
+
+    function placeTip(ev, html) {
+      var tip = document.getElementById("tip");
+      tip.hidden = false;
+      tip.innerHTML = html;
+      var x = Math.min(ev.clientX + 14, window.innerWidth - 300);
+      var y = Math.min(ev.clientY + 14, window.innerHeight - 120);
+      tip.style.left = Math.max(8, x) + "px";
+      tip.style.top = Math.max(8, y) + "px";
+    }
+
+    document.getElementById("floors").addEventListener("mouseover", function (ev) {
+      var el = ev.target.closest(".bay");
+      if (!el) return;
+      var found = find(el);
+      if (!found) return;
+      placeTip(ev, "<b>" + esc(found.node.node) + "</b>" + esc(found.node.rack || "no rack") + " · " + esc(found.node.nvlink || "no domain") + " · " + esc(found.node.product || "accelerator") + "<br>" + esc(labels[found.node.state]) + "<br>" + found.node.allocated + "/" + found.node.capacity + " allocated devices");
+    });
+    document.getElementById("floors").addEventListener("mousemove", function (ev) {
+      var tip = document.getElementById("tip");
+      if (tip.hidden) return;
+      var x = Math.min(ev.clientX + 14, window.innerWidth - 300);
+      var y = Math.min(ev.clientY + 14, window.innerHeight - 120);
+      tip.style.left = Math.max(8, x) + "px";
+      tip.style.top = Math.max(8, y) + "px";
+    });
+    document.getElementById("floors").addEventListener("mouseout", function (ev) {
+      var el = ev.target.closest(".bay");
+      if (!el) return;
+      var next = ev.relatedTarget && ev.relatedTarget.closest ? ev.relatedTarget.closest(".bay") : null;
+      if (next === el) return;
+      document.getElementById("tip").hidden = true;
+    });
+    document.getElementById("floors").addEventListener("click", function (ev) {
+      var el = ev.target.closest(".bay");
+      if (!el) return;
+      var found = find(el);
+      if (!found) return;
+      pinned = { cluster: found.cluster.name, node: found.node.node };
+      document.querySelectorAll(".bay.selected").forEach(function (bayEl) { bayEl.classList.remove("selected"); });
+      el.classList.add("selected");
+      document.getElementById("inspector").innerHTML = inspector(found.cluster, found.node);
+    });
     function load() {
-      fetch("/api/clusters").then(function (res) { return res.json(); }).then(render);
+      fetch("/api/clusters").then(function (res) { return res.json(); }).then(function (body) {
+        data = body;
+        render();
+      });
     }
     document.getElementById("reload").addEventListener("click", load);
     load();

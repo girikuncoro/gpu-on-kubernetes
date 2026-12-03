@@ -47,6 +47,152 @@ def attr(device, name):
     return raw.get("string") or ""
 
 
+def as_number(value):
+    text = str(value).strip()
+    if text.isdigit():
+        return int(text)
+    return None
+
+
+def queue_role(name):
+    lowered = (name or "").lower()
+    if "training" in lowered:
+        return "training"
+    if "inference" in lowered:
+        return "inference"
+    return "other"
+
+
+def classify(capacity, allocated, failed, banned):
+    if failed and banned:
+        state = "failed-banned"
+    elif failed:
+        state = "failed"
+    elif banned:
+        state = "banned"
+    elif capacity > 0 and allocated >= capacity:
+        state = "full"
+    elif allocated > 0:
+        state = "partial"
+    else:
+        state = "idle"
+    ratio = (allocated / capacity) if capacity else 0.0
+    if state == "full":
+        heat = 4
+    elif state == "partial":
+        if ratio <= (1 / 3):
+            heat = 1
+        elif ratio <= (2 / 3):
+            heat = 2
+        else:
+            heat = 3
+    else:
+        heat = 0
+    return state, ratio, heat
+
+
+def product_name(products, driver, labels):
+    if products:
+        return ", ".join(sorted(products))
+    labeled = (labels or {}).get("nvidia.com/gpu.product") or ""
+    if labeled:
+        return labeled
+    lowered = driver.lower()
+    if "amd" in lowered:
+        return "AMD GPU"
+    if "tpu" in lowered:
+        return "TPU"
+    return ""
+
+
+def taint_text(taint):
+    key = taint.get("key") or ""
+    value = taint.get("value") or ""
+    effect = taint.get("effect") or ""
+    if value:
+        return f"{key}={value}:{effect}"
+    return f"{key}:{effect}"
+
+
+def quotas_of(queue):
+    status = queue.get("status") or {}
+    used_map = {}
+    for flavor in status.get("flavorsUsage") or []:
+        flavor_name = flavor.get("name") or ""
+        for resource in flavor.get("resources") or []:
+            used_map[(flavor_name, resource.get("name") or "")] = str(resource.get("total") or "0")
+    quotas = []
+    for group in (queue.get("spec") or {}).get("resourceGroups") or []:
+        for flavor in group.get("flavors") or []:
+            flavor_name = flavor.get("name") or ""
+            for resource in flavor.get("resources") or []:
+                resource_name = resource.get("name") or ""
+                nominal = str(resource.get("nominalQuota") or "0")
+                used = used_map.get((flavor_name, resource_name), "0")
+                nominal_n = as_number(nominal)
+                used_n = as_number(used)
+                percent = None
+                if nominal_n and used_n is not None and nominal_n > 0:
+                    percent = round(used_n * 100 / nominal_n)
+                quotas.append(
+                    {
+                        "flavor": flavor_name,
+                        "resource": resource_name,
+                        "nominalQuota": nominal,
+                        "used": used,
+                        "percent": percent,
+                    }
+                )
+    return quotas
+
+
+def queue_report(context):
+    if not kueue_installed(context):
+        return {
+            "installed": False,
+            "note": "Queues are not installed.",
+            "clusterQueues": [],
+            "localQueues": [],
+        }
+    cluster_raw = kubectl(context, ["get", "clusterqueues.kueue.x-k8s.io", "-o", "json"])["items"]
+    local_raw = kubectl(context, ["get", "localqueues.kueue.x-k8s.io", "-A", "-o", "json"])["items"]
+    cluster_queues = []
+    for queue in cluster_raw:
+        status = queue.get("status") or {}
+        name = queue["metadata"]["name"]
+        cluster_queues.append(
+            {
+                "name": name,
+                "role": queue_role(name),
+                "admitted": int(status.get("admittedWorkloads") or 0),
+                "waiting": int(status.get("pendingWorkloads") or 0),
+                "quotas": quotas_of(queue),
+            }
+        )
+    cluster_queues.sort(key=lambda item: ({"training": 0, "inference": 1}.get(item["role"], 2), item["name"]))
+    local_queues = []
+    for queue in local_raw:
+        status = queue.get("status") or {}
+        name = queue["metadata"]["name"]
+        local_queues.append(
+            {
+                "name": name,
+                "namespace": queue["metadata"].get("namespace") or "",
+                "role": queue_role(name),
+                "clusterQueue": (queue.get("spec") or {}).get("clusterQueue") or "",
+                "admitted": int(status.get("admittedWorkloads") or 0),
+                "waiting": int(status.get("pendingWorkloads") or 0),
+            }
+        )
+    local_queues.sort(key=lambda item: ({"training": 0, "inference": 1}.get(item["role"], 2), item["namespace"], item["name"]))
+    return {
+        "installed": True,
+        "note": "",
+        "clusterQueues": cluster_queues,
+        "localQueues": local_queues,
+    }
+
+
 def cluster_report(context):
     name = context.removeprefix("kind-")
     nodes = kubectl(context, ["get", "nodes", "-o", "json"])["items"]
@@ -66,12 +212,24 @@ def cluster_report(context):
         node_name = spec.get("nodeName") or spec["pool"]["name"]
         bucket = per_node.setdefault(
             node_name,
-            {"capacity": 0, "allocated": 0},
+            {"drivers": set(), "products": set(), "slots": []},
         )
         for device in spec.get("devices") or []:
             key = (spec["driver"], spec["pool"]["name"], device["name"])
+            if key in devices:
+                continue
             devices[key] = node_name
-            bucket["capacity"] += 1
+            bucket["drivers"].add(spec["driver"])
+            product = attr(device, "product")
+            if product:
+                bucket["products"].add(product)
+            bucket["slots"].append(
+                {
+                    "name": device["name"],
+                    "driver": spec["driver"],
+                    "key": key,
+                }
+            )
     held = set()
     for claim in claims:
         status = claim.get("status") or {}
@@ -86,91 +244,82 @@ def cluster_report(context):
             continue
         for result in results:
             key = (result.get("driver"), result.get("pool"), result.get("device"))
-            if key in devices and key not in held:
+            if key in devices:
                 held.add(key)
-                per_node[devices[key]]["allocated"] += 1
     rows = []
-    for node_name, counts in sorted(per_node.items()):
+    for node_name, bucket in per_node.items():
         node = by_name.get(node_name) or {}
-        labels = (node.get("metadata") or {}).get("labels") or {}
+        meta = node.get("metadata") or {}
+        labels = meta.get("labels") or {}
+        spec = node.get("spec") or {}
         conditions = (node.get("status") or {}).get("conditions") or []
-        nvlink_error = any(
-            cond.get("type") == "NVLinkError" and cond.get("status") == "True"
-            for cond in conditions
-        )
-        taints = []
-        for taint in (node.get("spec") or {}).get("taints") or []:
+        ready = any(cond.get("type") == "Ready" and cond.get("status") == "True" for cond in conditions)
+        nvlink_error = any(cond.get("type") == "NVLinkError" and cond.get("status") == "True" for cond in conditions)
+        failed = (not ready) or nvlink_error
+        taints = [taint_text(taint) for taint in spec.get("taints") or []]
+        failure_taints = []
+        for taint in spec.get("taints") or []:
             if taint.get("effect") == "NoSchedule" and taint.get("key") != KWOK_TAINT:
-                taints.append(f"{taint.get('key')}={taint.get('value')}:NoSchedule")
-        free = counts["capacity"] - counts["allocated"]
+                failure_taints.append(taint_text(taint))
+        unschedulable = bool(spec.get("unschedulable"))
+        banned = bool(failure_taints) or unschedulable
+        allocated = sum(1 for slot in bucket["slots"] if slot["key"] in held)
+        capacity = len(bucket["slots"])
+        state, ratio, heat = classify(capacity, allocated, failed, banned)
+        driver = ", ".join(sorted(bucket["drivers"]))
         rows.append(
             {
                 "node": node_name,
                 "rack": labels.get("topology.kuncoro.io/rack") or "",
                 "nvlink": labels.get("topology.kuncoro.io/nvlink") or "",
-                "capacity": counts["capacity"],
-                "allocated": counts["allocated"],
-                "free": free,
+                "driver": driver,
+                "product": product_name(bucket["products"], driver, labels),
+                "capacity": capacity,
+                "allocated": allocated,
+                "free": capacity - allocated,
+                "ratio": round(ratio, 4),
+                "heat": heat,
+                "state": state,
+                "ready": ready,
                 "nvlinkError": nvlink_error,
-                "failureTaints": taints,
+                "unschedulable": unschedulable,
+                "conditions": [
+                    {
+                        "type": cond.get("type") or "",
+                        "status": cond.get("status") or "",
+                        "reason": cond.get("reason") or "",
+                        "message": cond.get("message") or "",
+                    }
+                    for cond in conditions
+                ],
+                "taints": taints,
+                "failureTaints": failure_taints,
+                "slots": [
+                    {
+                        "name": slot["name"],
+                        "driver": slot["driver"],
+                        "allocated": slot["key"] in held,
+                    }
+                    for slot in sorted(bucket["slots"], key=lambda item: item["name"])
+                ],
             }
         )
-    racks = {}
-    for row in rows:
-        key = (row["rack"] or "(no rack)", row["nvlink"] or "(no domain)")
-        roll = racks.setdefault(
-            key,
-            {"rack": key[0], "nvlink": key[1], "capacity": 0, "allocated": 0, "free": 0},
-        )
-        roll["capacity"] += row["capacity"]
-        roll["allocated"] += row["allocated"]
-        roll["free"] += row["free"]
-    failures = [
-        {
-            "node": row["node"],
-            "nvlinkError": row["nvlinkError"],
-            "failureTaints": row["failureTaints"],
-        }
-        for row in rows
-        if row["nvlinkError"] or row["failureTaints"]
-    ]
-    if kueue_installed(context):
-        items = []
-        for queue in kubectl(context, ["get", "clusterqueues.kueue.x-k8s.io", "-o", "json"])["items"]:
-            status = queue.get("status") or {}
-            quotas = []
-            for group in (queue.get("spec") or {}).get("resourceGroups") or []:
-                for flavor in group.get("flavors") or []:
-                    for resource in flavor.get("resources") or []:
-                        quotas.append(
-                            {
-                                "flavor": flavor.get("name") or "",
-                                "resource": resource.get("name") or "",
-                                "nominalQuota": str(resource.get("nominalQuota") or "0"),
-                            }
-                        )
-            items.append(
-                {
-                    "name": queue["metadata"]["name"],
-                    "admitted": status.get("admittedWorkloads") or 0,
-                    "waiting": status.get("pendingWorkloads") or 0,
-                    "quotas": quotas,
-                }
-            )
-        queues = {"installed": True, "items": items}
-    else:
-        queues = {"installed": False, "note": "Queues are not installed."}
+    rows.sort(key=lambda item: (item["rack"] or "zzz", item["nvlink"] or "zzz", item["node"]))
+    failed_n = sum(1 for row in rows if row["state"] in ("failed", "failed-banned"))
+    banned_n = sum(1 for row in rows if row["state"] in ("banned", "failed-banned"))
+    both_n = sum(1 for row in rows if row["state"] == "failed-banned")
     return {
         "context": context,
         "name": name,
         "nodes": rows,
-        "racks": sorted(racks.values(), key=lambda item: (item["rack"], item["nvlink"])),
-        "failures": failures,
-        "queues": queues,
+        "queues": queue_report(context),
         "totals": {
             "capacity": sum(row["capacity"] for row in rows),
             "allocated": sum(row["allocated"] for row in rows),
             "free": sum(row["free"] for row in rows),
+            "failed": failed_n,
+            "banned": banned_n,
+            "failedBanned": both_n,
         },
     }
 
@@ -193,14 +342,15 @@ class Handler(BaseHTTPRequestHandler):
             payload = json.dumps(body).encode()
             self.send_response(200)
             self.send_header("Content-Type", "application/json")
+            self.send_header("Cache-Control", "no-store")
             self.send_header("Content-Length", str(len(payload)))
             self.end_headers()
             self.wfile.write(payload)
             return
-        path = ROOT / "index.html"
-        data = path.read_bytes()
+        data = (ROOT / "index.html").read_bytes()
         self.send_response(200)
         self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Cache-Control", "no-store")
         self.send_header("Content-Length", str(len(data)))
         self.end_headers()
         self.wfile.write(data)
