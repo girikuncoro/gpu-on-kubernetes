@@ -468,23 +468,40 @@ kubectl --context kind-nebius-gpu-labs describe pod nvlink-error-pause
 
 `scripts/install-kueue.sh` installs Kueue v0.21.0 on each kind cluster,
 deletes the KWOK `pod-complete` stage so the sample Jobs stay Running, and
-applies ClusterQueue `training` and ClusterQueue `inference`. Each has
+applies ClusterQueue `training` and ClusterQueue `inference`. Each has a
 LocalQueue of the same name in `default`, flavor `gb300`, and
-`nominalQuota: 2` for `gpu.kuncoro.io/gb300`. They are not in a cohort.
-DeviceClass `nvidia-gb300` is the quota unit, one per claimed device.
+`nominalQuota: "2"` for `gpu.kuncoro.io/gb300`. DeviceClass `nvidia-gb300`
+is the quota unit, one per claimed device.
 
-The sample Jobs are batch/v1 pause pods with a ResourceClaimTemplate. Jobs
-past the quota stay suspended. The admitted Jobs are pinned to different
-nodes so the three clusters do not look the same:
+Both ClusterQueues set `spec.cohortName: gb300-pool`, so either one can use
+quota the other is not using. WorkloadPriorityClass `inference` is `1000`
+and `training` is `100`. Every sample Job sets
+`kueue.x-k8s.io/priority-class` to the class of its queue.
 
-- `nebius-gpu-labs`: training admits 2 and leaves 1 waiting. Those 2 fill
-  `gpu-rack-a-a1-0`. Inference admits 1 on `gpu-rack-a-a1-1` and has nothing
-  waiting.
-- `coreweave-gpu-labs`: training admits 1 on `gpu-rack-a-a2-0` and has nothing
-  waiting. Inference admits 2, which fills `gpu-rack-a-a1-0`, and leaves 1
-  waiting.
-- `onprem-gpu-labs`: training admits 2 on `nvidia-gb300` and leaves 2 waiting.
-  Inference admits 1 on `gpu-rack-b-b1-0` and has nothing waiting.
+Preemption is not symmetric. `inference` sets `reclaimWithinCohort`,
+`withinClusterQueue`, and `borrowWithinCohort.policy` to `LowerPriority`.
+`training` sets all three to `Never`. Training can still borrow idle
+inference quota. It cannot preempt an inference workload to take that
+quota back. Inference can borrow idle training quota, and it can reclaim
+quota that a lower-priority training workload borrowed.
+
+The sample Jobs are batch/v1 pause pods with a ResourceClaimTemplate. The
+script deletes Jobs that already carry `kueue.x-k8s.io/queue-name` before
+it applies the samples, so a second run picks up the priority class.
+After that, the three clusters do not show the same counts:
+
+- `nebius-gpu-labs`: training total `3`, borrowed `1`, admitted 3, pending 0.
+  `nebius-train-wait` borrowed the idle inference quota. Inference total
+  `1`, borrowed `0`, admitted 1, pending 0. `gpu-rack-a-a1-0` is full and
+  `gpu-rack-a-a1-1` is partial.
+- `coreweave-gpu-labs`: inference total `3`, borrowed `1`, admitted 3,
+  pending 0. `coreweave-infer-wait` is Running on borrowed training quota,
+  and `coreweave-train-a` stays Running (total `1`, borrowed `0`).
+  `gpu-rack-a-a2-0` and `gpu-rack-a-a1-0` are full.
+- `onprem-gpu-labs`: training total `3`, borrowed `1`, admitted 3, pending 1.
+  `onprem-train-wait-b` stays suspended. Inference total `1`, borrowed `0`,
+  admitted 1, pending 0. `nvidia-gb300` is partial and `gpu-rack-b-b1-0`
+  is full.
 
 `scripts/install-kueue.sh` with no argument loops over all three clusters and
 leaves kubectl on `kind-onprem-gpu-labs`. Pass `--context kind-<cluster>` to
@@ -493,9 +510,20 @@ inspect a specific cluster (`kind-nebius-gpu-labs`,
 
 ```bash
 scripts/install-kueue.sh
-kubectl --context kind-nebius-gpu-labs get clusterqueue training inference
-kubectl --context kind-nebius-gpu-labs get jobs,pods -o wide
+kubectl --context kind-coreweave-gpu-labs get clusterqueue training inference \
+  -o custom-columns='NAME:.metadata.name,PENDING:.status.pendingWorkloads,ADMITTED:.status.admittedWorkloads,USED:.status.flavorsUsage[0].resources[0].total,BORROWED:.status.flavorsUsage[0].resources[0].borrowed'
+kubectl --context kind-coreweave-gpu-labs get workloads.kueue.x-k8s.io
+kubectl --context kind-onprem-gpu-labs get jobs,pods -o wide
 ```
+
+Borrowing shows up as `BORROWED` greater than `0` while the lender's Job
+is still Running. Reclamation is the other direction. A new inference Job
+submitted while training is borrowing inference's nominal quota is admitted,
+and the borrowing training Workload gets `Preempted=True` with reason
+`InCohortReclamation`. The message names the preemptor path
+`/gb300-pool/inference` and the preemptee path `/gb300-pool/training`.
+`onprem-train-wait-b` does not get that condition: training's policy is
+`Never`, so it keeps waiting.
 
 ### 13. Dashboard
 
@@ -547,8 +575,12 @@ product, state, allocated and free devices, `Ready` / `NVLinkError` /
 Below each floor plan, the **Queues** section displays per-cluster `training`
 and `inference` ClusterQueue cards (quota, used, admitted, waiting, and a
 usage bar, plus any other ClusterQueues beside them and a LocalQueues table
-below). When Kueue is not installed on a cluster, the cards show "Not
-installed" and leave the counts blank (`—`) rather than showing zeros.
+below). Used comes from `flavorsUsage` and can be higher than `nominalQuota`
+when that queue has borrowed from `gb300-pool`. The screenshot above is that
+borrowed state: CoreWeave inference shows 3 used of 2, and on-prem training
+still has one Job waiting. When Kueue is not installed on a cluster, the
+cards show "Not installed" and leave the counts blank (`—`) rather than
+showing zeros.
 
 ### Tear down
 
