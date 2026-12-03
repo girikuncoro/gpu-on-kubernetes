@@ -2,18 +2,22 @@
 
 ## Heterogeneous accelerator nodes
 
-This slice stands up a [kind](https://kind.sigs.k8s.io/) cluster and four
-[KWOK](https://kwok.sigs.k8s.io/) nodes. KWOK (Kubernetes WithOut Kubelet)
-keeps Node objects Ready without a real kubelet, so the API server shows
-capacity the scheduler can count. Nothing here is a real GPU, TPU, device
-plugin, or driver. Section 4 schedules one pause pod onto the GB300
-node. Section 5 claims one GB300 device with DRA. Section 6 runs one
-JobSet gang. Section 7 adds two Kueue queues. Section 8 places a
-JobSet inside one NVLink domain. Section 9 runs a simulated
-inference server with LeaderWorkerSet. Section 10 schedules one
-pause pod onto the TPU node. Section 11 records an NVLink failure.
+This repo stands up three [kind](https://kind.sigs.k8s.io/) clusters
+(`nebius-gpu-labs`, `coreweave-gpu-labs`, and `onprem-gpu-labs`), each with
+nine [KWOK](https://kwok.sigs.k8s.io/) accelerator nodes. KWOK (Kubernetes
+WithOut Kubelet) keeps Node objects Ready without a real kubelet, so the API
+server shows capacity the scheduler can count. Nothing here is a real GPU,
+TPU, device plugin, or driver. Section 4 schedules one pause pod onto the
+GB300 node. Section 5 claims one GB300 device with DRA. Section 6 runs one
+JobSet gang. Section 7 adds two Kueue queues. Section 8 places a JobSet
+inside one NVLink domain. Section 9 runs a simulated inference server with
+LeaderWorkerSet. Section 10 schedules one pause pod onto the TPU node.
+Section 11 records an NVLink failure. Section 12 sets up `training` and
+`inference` Kueue queues with sample jobs across all three clusters.
+Section 13 runs a local floor-plan dashboard across all three clusters.
 
-The four nodes:
+The four base accelerator nodes (five more KWOK GB300 nodes cover rack/NVLink
+domains and an NVLink failure, all applied together in section 3):
 
 | Node | Extended resource | What makes it this pool |
 | --- | --- | --- |
@@ -36,8 +40,8 @@ extended resource. Putting the numbers in the Node manifest is the upstream
 mechanism. There is no extra controller.
 
 You need Docker, [kind](https://kind.sigs.k8s.io/docs/user/quick-start/#installation),
-and kubectl. This was checked with kind v0.33.0 (node image v1.37.0),
-kubectl v1.37.3, and KWOK v0.8.0.
+kubectl, and Python 3 (for the dashboard). This was checked with kind v0.33.0
+(node image v1.37.0), kubectl v1.37.3, and KWOK v0.8.0.
 
 ### 1. Create the clusters
 
@@ -58,9 +62,12 @@ and `tpu.google.kuncoro.io`.
 Pass one name to create only that cluster: `scripts/create-cluster.sh nebius-gpu-labs`.
 Each cluster's only real node is its control plane. `scripts/install-kwok.sh`
 and `scripts/apply-nodes.sh` take the same optional name and otherwise run
-on all three. `scripts/install-jobset.sh` and `scripts/install-lws.sh` default
-to `nebius-gpu-labs`. `scripts/install-kueue.sh` with no argument installs
-Kueue, the training and inference queues, and the sample jobs on all three.
+on all three in order, leaving kubectl's current context on
+`kind-onprem-gpu-labs`. `scripts/install-jobset.sh` and `scripts/install-lws.sh`
+default to `nebius-gpu-labs` and switch kubectl to `kind-nebius-gpu-labs`.
+`scripts/install-kueue.sh` with no argument installs Kueue, the training and
+inference queues, and the sample jobs on all three, also ending on
+`kind-onprem-gpu-labs`.
 
 ### 2. Install KWOK
 
@@ -86,39 +93,68 @@ and imports the image into the node.
 scripts/apply-nodes.sh
 ```
 
-This applies `manifests/nodes/`. Each node has the KWOK annotation, the
-upstream taint `kwok.x-k8s.io/node=fake:NoSchedule` (there is no kubelet to
-run a pod), and the capacity above.
+With no argument this runs on all three clusters in order and leaves kubectl
+on `kind-onprem-gpu-labs` (pass a cluster name to target one cluster). On
+each cluster it applies:
+
+- `manifests/nodes/` (the four base chip nodes)
+- `manifests/topology/nodes.yaml` (`gpu-rack-a-a1-0`, `gpu-rack-a-a1-1`,
+  `gpu-rack-a-a2-0`, `gpu-rack-b-b1-0`)
+- `manifests/failures/nodes.yaml` (`gpu-rack-c-c1-0`)
+- `manifests/dra/deviceclasses.yaml`
+- All ResourceSlices: `manifests/dra/resourceslices.yaml`,
+  `manifests/topology/slices.yaml`, and `manifests/failures/slices.yaml`
+
+Every KWOK node has the `kwok.x-k8s.io/node=fake` annotation, the upstream
+taint `kwok.x-k8s.io/node=fake:NoSchedule` (there is no kubelet to run a
+pod), and its capacity. `gpu-rack-c-c1-0` also carries condition
+`NVLinkError=True` and taint `nvlink.kuncoro.io/error=true:NoSchedule`.
 
 ### What to look at
 
-`kubectl get nodes -o wide` should show five Ready nodes:
+`kubectl --context kind-nebius-gpu-labs get nodes -o wide` (or
+`kind-coreweave-gpu-labs` / `kind-onprem-gpu-labs`) should show 10 Ready
+nodes per cluster:
 
 - `<cluster>-control-plane` with a real kubelet version (`v1.37.x` here). That
   row is kind, not an accelerator.
-- `nvidia-gb300`, `nvidia-b300`, `amd-gpu`, and `google-tpu` with version
-  `kwok-v0.8.0` and role `agent`. KWOK fills the internal IP, and the four
-  fake nodes can show the same address. They are not separate machines.
+- The 4 base chip nodes: `nvidia-gb300`, `nvidia-b300`, `amd-gpu`, and
+  `google-tpu`.
+- The 4 rack-a and rack-b NVLink nodes: `gpu-rack-a-a1-0`, `gpu-rack-a-a1-1`,
+  `gpu-rack-a-a2-0`, and `gpu-rack-b-b1-0`.
+- The rack-c NVLink-failure node: `gpu-rack-c-c1-0`.
 
-`kubectl describe node nvidia-gb300` (and the other three names):
+All 9 KWOK nodes show version `kwok-v0.8.0` and role `agent`. KWOK fills the
+internal IP, and the fake nodes can show the same address. They are not
+separate machines.
 
-- **Conditions:** `Ready` is `True`. The message is KWOK's, "kubelet is posting ready status".
-- **Labels:** `nvidia.com/gpu.product=GB300` on the GB300 node and `B300` on
-  the B300 node. The AMD and TPU nodes do not carry that label.
-- **Taints:** `kwok.x-k8s.io/node=fake:NoSchedule`.
-- **Capacity / Allocatable:** `nvidia.com/gpu: 8` on both NVIDIA nodes,
-  `amd.com/gpu: 8` on `amd-gpu`, `google.com/tpu: 8` on `google-tpu`. The
-  control-plane node has none of those.
+`kubectl --context kind-nebius-gpu-labs describe node nvidia-gb300` (and the
+other nodes):
+
+- **Conditions:** `Ready` is `True` with KWOK's message, "kubelet is posting
+  ready status". `gpu-rack-c-c1-0` also has `NVLinkError=True`.
+- **Labels:** `nvidia.com/gpu.product=GB300` on `nvidia-gb300` and the five
+  rack nodes, `B300` on `nvidia-b300`, and absent on `amd-gpu` and
+  `google-tpu`. The five rack nodes also carry `topology.kuncoro.io/rack` and
+  `topology.kuncoro.io/nvlink`.
+- **Taints:** `kwok.x-k8s.io/node=fake:NoSchedule` on all 9 KWOK nodes, plus
+  `nvlink.kuncoro.io/error=true:NoSchedule` on `gpu-rack-c-c1-0`.
+- **Capacity / Allocatable:** `nvidia.com/gpu: 8` on `nvidia-gb300` and
+  `nvidia-b300`, `nvidia.com/gpu: 1` on the five rack nodes, `amd.com/gpu: 8`
+  on `amd-gpu`, and `google.com/tpu: 8` on `google-tpu`. The control-plane
+  node has none of those. (In DRA ResourceSlices, the two `a1` nodes publish
+  2 GB300 devices each, and `a2-0`, `b1-0`, and `c1-0` publish 1 each.)
 
 A compact view of the same numbers:
 
 ```bash
-kubectl get nodes -o custom-columns='NAME:.metadata.name,READY:.status.conditions[?(@.type=="Ready")].status,PRODUCT:.metadata.labels.nvidia\.com/gpu\.product,NVIDIA:.status.allocatable.nvidia\.com/gpu,AMD:.status.allocatable.amd\.com/gpu,TPU:.status.allocatable.google\.com/tpu'
+kubectl --context kind-nebius-gpu-labs get nodes -o custom-columns='NAME:.metadata.name,READY:.status.conditions[?(@.type=="Ready")].status,PRODUCT:.metadata.labels.nvidia\.com/gpu\.product,NVIDIA:.status.allocatable.nvidia\.com/gpu,AMD:.status.allocatable.amd\.com/gpu,TPU:.status.allocatable.google\.com/tpu'
 ```
 
-An empty cell means that node does not advertise that resource. Both NVIDIA
-rows show NVIDIA `8` and different PRODUCT values. AMD shows AMD `8`. TPU
-shows TPU `8`. The control-plane row is empty across those three columns.
+An empty cell means that node does not advertise that resource. `nvidia-gb300`
+and `nvidia-b300` show NVIDIA `8` with different PRODUCT values, and the five
+rack nodes show NVIDIA `1` with PRODUCT `GB300`. AMD shows AMD `8`. TPU shows
+TPU `8`. The control-plane row is empty across those columns.
 
 kind's kube-proxy and kindnet DaemonSets tolerate every taint, so a copy of
 each is scheduled onto the fake nodes. KWOK's pod stage then marks those
@@ -127,9 +163,17 @@ are the ones on `<cluster>-control-plane`.
 
 ### 4. Schedule one pod on GB300
 
+`scripts/apply-nodes.sh` leaves kubectl on `kind-onprem-gpu-labs`, while
+`scripts/install-jobset.sh` and `scripts/install-lws.sh` default to
+`nebius-gpu-labs`. Pass `--context kind-<cluster>` on `kubectl` commands so
+you know which cluster they target. Sections 4 through 11 use
+`kind-nebius-gpu-labs`; substitute `kind-coreweave-gpu-labs` or
+`kind-onprem-gpu-labs` (and pass that cluster name to the install scripts) to
+run them on another cluster.
+
 ```bash
-kubectl apply -f manifests/pods/gb300-pause.yaml
-kubectl get pod gb300-pause -o wide
+kubectl --context kind-nebius-gpu-labs apply -f manifests/pods/gb300-pause.yaml
+kubectl --context kind-nebius-gpu-labs get pod gb300-pause -o wide
 ```
 
 `manifests/pods/gb300-pause.yaml` is one pause pod. It requests and limits
@@ -159,13 +203,15 @@ not install a queue.
 
 Kubernetes 1.37 on this kind node already serves `resource.k8s.io/v1`.
 `kind/cluster.yaml` stays as it is. The objects below are static. There is
-no DRA driver process.
+no DRA driver process. `scripts/apply-nodes.sh` already applied
+`deviceclasses.yaml` and `resourceslices.yaml` on all three clusters;
+re-applying them here is a no-op.
 
 ```bash
-kubectl apply -f manifests/dra/deviceclasses.yaml
-kubectl apply -f manifests/dra/resourceslices.yaml
-kubectl apply -f manifests/dra/gb300-claim.yaml
-kubectl apply -f manifests/dra/gb300-pod.yaml
+kubectl --context kind-nebius-gpu-labs apply -f manifests/dra/deviceclasses.yaml
+kubectl --context kind-nebius-gpu-labs apply -f manifests/dra/resourceslices.yaml
+kubectl --context kind-nebius-gpu-labs apply -f manifests/dra/gb300-claim.yaml
+kubectl --context kind-nebius-gpu-labs apply -f manifests/dra/gb300-pod.yaml
 ```
 
 `manifests/dra/gb300-pod.yaml` is one pause pod, `gb300-dra`. It tolerates
@@ -176,7 +222,8 @@ pod Running. There is still no GPU.
 
 The claim asks DeviceClass `nvidia-gb300` for one device. The scheduler
 allocates device `gpu-0` from pool `nvidia-gb300` and sets the claim's node
-selector to that node. `kubectl get pod -o wide` shows NODE `nvidia-gb300`.
+selector to that node. `kubectl --context kind-nebius-gpu-labs get pod -o wide`
+shows NODE `nvidia-gb300`.
 
 DeviceClass, ResourceSlice, and ResourceClaim replace the extended resource:
 
@@ -189,7 +236,7 @@ DeviceClass, ResourceSlice, and ResourceClaim replace the extended resource:
   different resource names. `amd-gpu` selects driver `gpu.amd.kuncoro.io`
   and `google-tpu` selects driver `tpu.google.kuncoro.io`, the same split
   that `amd.com/gpu` and `google.com/tpu` were doing as extended resources.
-- A ResourceSlice is the inventory. Each KWOK node publishes 8 devices on
+- A ResourceSlice is the inventory. Each base KWOK node publishes 8 devices on
   one static slice, tied to that node with `nodeName`. The scheduler reads
   the slices. No driver is installed to prepare a device.
 - A ResourceClaim is the request. `gb300-gpu` asks for one device from
@@ -208,11 +255,14 @@ serves `scheduling.k8s.io/v1beta1`. JobSet's gang policy creates a
 uses this file for every new cluster. Recreate a cluster that was created
 before these feature gates.
 
+`scripts/install-jobset.sh` defaults to `nebius-gpu-labs` (pass a cluster
+name to target another cluster).
+
 ```bash
 scripts/install-jobset.sh
-kubectl apply -f manifests/jobset/gb300-device.yaml
-kubectl apply -f manifests/jobset/gb300-pair.yaml
-kubectl apply -f manifests/jobset/gb300-too-big.yaml
+kubectl --context kind-nebius-gpu-labs apply -f manifests/jobset/gb300-device.yaml
+kubectl --context kind-nebius-gpu-labs apply -f manifests/jobset/gb300-pair.yaml
+kubectl --context kind-nebius-gpu-labs apply -f manifests/jobset/gb300-too-big.yaml
 ```
 
 `scripts/install-jobset.sh` installs JobSet v0.13.1, turns on the controller
@@ -241,18 +291,23 @@ scheduler. It is not Kueue, and it is not a queue. Pod failure policy does
 not do this: a pod that cannot fit stays `Pending`, it does not fail.
 
 ```bash
-kubectl get jobset,podgroup
-kubectl get pods -o wide
+kubectl --context kind-nebius-gpu-labs get jobset,podgroup
+kubectl --context kind-nebius-gpu-labs get pods -o wide
 ```
 
 ### 7. Two Kueue queues with GB300 quota
 
+`scripts/install-kueue.sh` with no argument installs Kueue on all three
+clusters and leaves kubectl on `kind-onprem-gpu-labs`; pass `nebius-gpu-labs`
+to install only on `nebius-gpu-labs`. Either way, pass
+`--context kind-nebius-gpu-labs` on the `kubectl` commands below.
+
 ```bash
-scripts/install-kueue.sh
-kubectl apply -f manifests/kueue/queues.yaml
-kubectl apply -f manifests/kueue/gb300-high.yaml
-kubectl apply -f manifests/kueue/gb300-high-extra.yaml
-kubectl apply -f manifests/kueue/gb300-low.yaml
+scripts/install-kueue.sh nebius-gpu-labs
+kubectl --context kind-nebius-gpu-labs apply -f manifests/kueue/queues.yaml
+kubectl --context kind-nebius-gpu-labs apply -f manifests/kueue/gb300-high.yaml
+kubectl --context kind-nebius-gpu-labs apply -f manifests/kueue/gb300-high-extra.yaml
+kubectl --context kind-nebius-gpu-labs apply -f manifests/kueue/gb300-low.yaml
 ```
 
 `scripts/install-kueue.sh` installs Kueue v0.21.0 and maps DeviceClass
@@ -284,10 +339,10 @@ quota, and `gb300-high-extra` is still not admitted.
 suspend them.
 
 ```bash
-kubectl get clusterqueue,localqueue,workloadpriorityclass
-kubectl get clusterqueue gb300-high gb300-low -o custom-columns='NAME:.metadata.name,PENDING:.status.pendingWorkloads,ADMITTED:.status.admittedWorkloads,USED:.status.flavorsUsage[0].resources[0].total,BORROWED:.status.flavorsUsage[0].resources[0].borrowed'
-kubectl get workloads.kueue.x-k8s.io
-kubectl get jobset
+kubectl --context kind-nebius-gpu-labs get clusterqueue,localqueue,workloadpriorityclass
+kubectl --context kind-nebius-gpu-labs get clusterqueue gb300-high gb300-low -o custom-columns='NAME:.metadata.name,PENDING:.status.pendingWorkloads,ADMITTED:.status.admittedWorkloads,USED:.status.flavorsUsage[0].resources[0].total,BORROWED:.status.flavorsUsage[0].resources[0].borrowed'
+kubectl --context kind-nebius-gpu-labs get workloads.kueue.x-k8s.io
+kubectl --context kind-nebius-gpu-labs get jobset
 ```
 
 ### 8. Place a JobSet in one NVLink domain
@@ -297,14 +352,16 @@ copies `spec.scheduling.schedulingConstraints.topology` onto the PodGroup.
 The key is a node label. Every pod in the gang must sit in one value of
 that label. The scheduler uses that PodGroup field. Device attributes on
 the ResourceSlice are the same rack and domain, written so you can see
-them, and they are not what this constraint reads.
+them, and they are not what this constraint reads. `scripts/apply-nodes.sh`
+already applied `manifests/topology/nodes.yaml` and `slices.yaml`; re-applying
+them here is safe.
 
 ```bash
-kubectl apply -f manifests/topology/nodes.yaml
-kubectl apply --server-side --subresource=status -f manifests/topology/nodes.yaml
-kubectl apply -f manifests/topology/slices.yaml
-kubectl apply -f manifests/topology/nvlink-pair.yaml
-kubectl apply -f manifests/topology/nvlink-too-wide.yaml
+kubectl --context kind-nebius-gpu-labs apply -f manifests/topology/nodes.yaml
+kubectl --context kind-nebius-gpu-labs apply --server-side --subresource=status -f manifests/topology/nodes.yaml
+kubectl --context kind-nebius-gpu-labs apply -f manifests/topology/slices.yaml
+kubectl --context kind-nebius-gpu-labs apply -f manifests/topology/nvlink-pair.yaml
+kubectl --context kind-nebius-gpu-labs apply -f manifests/topology/nvlink-too-wide.yaml
 ```
 
 Four KWOK nodes, driver `gpu.nvidia.kuncoro.io`. The two `a1` nodes
@@ -328,15 +385,16 @@ all claims` and all three pods stay `Pending`. These JobSets have no
 Kueue queue label.
 
 ```bash
-kubectl get nodes -l topology.kuncoro.io/fabric=nvlink -o custom-columns='NAME:.metadata.name,RACK:.metadata.labels.topology\.kuncoro\.io/rack,NVLINK:.metadata.labels.topology\.kuncoro\.io/nvlink'
-kubectl get podgroups.scheduling.k8s.io -l jobset.sigs.k8s.io/jobset-name=nvlink-pair -o custom-columns='NAME:.metadata.name,KEY:.spec.schedulingConstraints.topology[0].key,MIN:.spec.schedulingPolicy.gang.minCount'
-kubectl get pods -l 'jobset.sigs.k8s.io/jobset-name in (nvlink-pair,nvlink-too-wide)' -o wide
+kubectl --context kind-nebius-gpu-labs get nodes -l topology.kuncoro.io/fabric=nvlink -o custom-columns='NAME:.metadata.name,RACK:.metadata.labels.topology\.kuncoro\.io/rack,NVLINK:.metadata.labels.topology\.kuncoro\.io/nvlink'
+kubectl --context kind-nebius-gpu-labs get podgroups.scheduling.k8s.io -l jobset.sigs.k8s.io/jobset-name=nvlink-pair -o custom-columns='NAME:.metadata.name,KEY:.spec.schedulingConstraints.topology[0].key,MIN:.spec.schedulingPolicy.gang.minCount'
+kubectl --context kind-nebius-gpu-labs get pods -l 'jobset.sigs.k8s.io/jobset-name in (nvlink-pair,nvlink-too-wide)' -o wide
 ```
 
 ### 9. Simulated inference server
 
 LeaderWorkerSet v1.0.0 can set the same PodGroup topology field JobSet
-uses. `scripts/install-lws.sh` installs it and turns on
+uses. `scripts/install-lws.sh` defaults to `nebius-gpu-labs` (pass a cluster
+name to target another cluster), installs LWS, and turns on
 `WorkloadAwareScheduling` with the native Kubernetes scheduler.
 `gb300-infer` is one leader and one worker. Each claims one device from
 DeviceClass `nvidia-gb300`. The PodGroup key is
@@ -348,7 +406,7 @@ no Kueue queue label.
 
 ```bash
 scripts/install-lws.sh
-kubectl apply -f manifests/lws/gb300-infer.yaml
+kubectl --context kind-nebius-gpu-labs apply -f manifests/lws/gb300-infer.yaml
 ```
 
 The leader container command is a small Python HTTP server. `GET /health`
@@ -361,8 +419,8 @@ itself is wired to that address: when the same stub listens there, the
 curl returns the completion.
 
 ```bash
-kubectl get pods -l app=gb300-infer -o wide
-kubectl get podgroups.scheduling.k8s.io -l leaderworkerset.sigs.k8s.io/name=gb300-infer -o custom-columns='NAME:.metadata.name,KEY:.spec.schedulingConstraints.topology[0].key,MIN:.spec.schedulingPolicy.gang.minCount'
+kubectl --context kind-nebius-gpu-labs get pods -l app=gb300-infer -o wide
+kubectl --context kind-nebius-gpu-labs get podgroups.scheduling.k8s.io -l leaderworkerset.sigs.k8s.io/name=gb300-infer -o custom-columns='NAME:.metadata.name,KEY:.spec.schedulingConstraints.topology[0].key,MIN:.spec.schedulingPolicy.gang.minCount'
 ```
 
 ### 10. One pause pod on the TPU
@@ -372,35 +430,38 @@ slice for that driver is on node `google-tpu`. The pod does not request
 `nvidia.com/gpu`.
 
 ```bash
-kubectl apply -f manifests/dra/tpu-claim.yaml
-kubectl apply -f manifests/dra/tpu-pod.yaml
-kubectl get pod tpu-pause -o wide
-kubectl get resourceclaim tpu-device -o jsonpath='pool={.status.allocation.devices.results[0].pool} device={.status.allocation.devices.results[0].device} driver={.status.allocation.devices.results[0].driver}{"\n"}'
+kubectl --context kind-nebius-gpu-labs apply -f manifests/dra/tpu-claim.yaml
+kubectl --context kind-nebius-gpu-labs apply -f manifests/dra/tpu-pod.yaml
+kubectl --context kind-nebius-gpu-labs get pod tpu-pause -o wide
+kubectl --context kind-nebius-gpu-labs get resourceclaim tpu-device -o jsonpath='pool={.status.allocation.devices.results[0].pool} device={.status.allocation.devices.results[0].device} driver={.status.allocation.devices.results[0].driver}{"\n"}'
 ```
 
 `tpu-pause` is one pause container. It tolerates
 `kwok.x-k8s.io/node=fake:NoSchedule` and claims one device from
 `tpu-device`. The scheduler places it on `google-tpu`.
 
-### 11. NVLink and GPU failures
+### 11. NVLink failure
 
-These objects are what node-problem-detector and DCGM would write. NPD is
-not installed. The nodes are KWOK, so they do not run that process.
+These objects are what node-problem-detector would write for an NVLink
+failure. NPD is not installed. The nodes are KWOK, so they do not run that
+process.
 
-`gpu-rack-c-c1-0` is a new rack-c / domain `c1` node. Its condition
+`gpu-rack-c-c1-0` is a rack-c / domain `c1` node. Its condition
 `NVLinkError` is `True`, and it has taint
 `nvlink.kuncoro.io/error=true:NoSchedule` plus the KWOK taint.
 `nvlink-error-pause` selects that node and tolerates only the KWOK taint,
 so it stays `Pending`. Nobody files a claim for a broken device.
 
-The healthy `a1`, `a2`, and `b1` nodes are unchanged.
+The healthy `a1`, `a2`, and `b1` nodes are unchanged. `scripts/apply-nodes.sh`
+already applied `manifests/failures/nodes.yaml` and `slices.yaml`; re-applying
+them here is safe.
 
 ```bash
-kubectl apply -f manifests/failures/nodes.yaml
-kubectl apply --server-side --subresource=status -f manifests/failures/nodes.yaml
-kubectl apply -f manifests/failures/slices.yaml
-kubectl apply -f manifests/failures/nvlink-pod.yaml
-kubectl describe pod nvlink-error-pause
+kubectl --context kind-nebius-gpu-labs apply -f manifests/failures/nodes.yaml
+kubectl --context kind-nebius-gpu-labs apply --server-side --subresource=status -f manifests/failures/nodes.yaml
+kubectl --context kind-nebius-gpu-labs apply -f manifests/failures/slices.yaml
+kubectl --context kind-nebius-gpu-labs apply -f manifests/failures/nvlink-pod.yaml
+kubectl --context kind-nebius-gpu-labs describe pod nvlink-error-pause
 ```
 
 ### 12. Training and inference queues
@@ -425,11 +486,69 @@ nodes so the three clusters do not look the same:
 - `onprem-gpu-labs`: training admits 2 on `nvidia-gb300` and leaves 2 waiting.
   Inference admits 1 on `gpu-rack-b-b1-0` and has nothing waiting.
 
+`scripts/install-kueue.sh` with no argument loops over all three clusters and
+leaves kubectl on `kind-onprem-gpu-labs`. Pass `--context kind-<cluster>` to
+inspect a specific cluster (`kind-nebius-gpu-labs`,
+`kind-coreweave-gpu-labs`, or `kind-onprem-gpu-labs`):
+
 ```bash
 scripts/install-kueue.sh
-kubectl get clusterqueue training inference
-kubectl get jobs,pods -o wide
+kubectl --context kind-nebius-gpu-labs get clusterqueue training inference
+kubectl --context kind-nebius-gpu-labs get jobs,pods -o wide
 ```
+
+### 13. Dashboard
+
+```bash
+python3 dashboard/server.py
+```
+
+Open `http://127.0.0.1:8765`. The server uses the Python standard library and
+shells out to `kubectl` to read all three clusters (`kind-nebius-gpu-labs`,
+`kind-coreweave-gpu-labs`, and `kind-onprem-gpu-labs`).
+
+![GPU lab floor dashboard](dashboard/screenshot.png)
+
+Each cluster is rendered as a floor plan with a summary bar at the top (free
+devices, allocated devices, capacity, failed count, banned count, and whether
+Kueue queues are installed):
+
+- **Rack and NVLink floor-plan heatmap:** racks (`topology.kuncoro.io/rack`)
+  sit in a row with gaps between them. Inside each rack,
+  `topology.kuncoro.io/nvlink` domains group the node bays. Each bay shows one
+  tile per device from that node's ResourceSlice and an allocation fill bar.
+- **Base accelerators bay:** nodes without a `topology.kuncoro.io/rack` label
+  (`nvidia-gb300`, `nvidia-b300`, `amd-gpu`, `google-tpu`) sit in a separate
+  bay below the racks.
+- **Allocated devices, not hardware utilization:** a device counts as
+  allocated when a ResourceClaim holding it is reserved for a `Running` pod.
+  Capacity comes from ResourceSlices. The colors and counts reflect allocated
+  devices, not GPU hardware utilization.
+
+Node state colors:
+
+- **Idle (pale green):** healthy, 0% allocated.
+- **Partial (yellow to orange heat):** three allocation tiers — up to 33%, up
+  to 67%, and under 100% allocated.
+- **Fully allocated (dark red):** 100% of the node's devices are allocated.
+- **Banned (purple stripes):** an extra `NoSchedule` taint beyond
+  `kwok.x-k8s.io/node` (such as `nvlink.kuncoro.io/error=true:NoSchedule`), or
+  the node is marked `unschedulable`.
+- **Failed (crimson):** `NVLinkError=True` or `Ready` is not `True`.
+- **Failed and banned (crimson and purple stripes, both badges):** both
+  conditions apply (`gpu-rack-c-c1-0` is in this state).
+
+Hover a node bay for a quick tooltip (node name, rack, NVLink domain, product,
+state, and allocated/capacity count). Click a bay to pin it in the right-hand
+**Inspector** panel, which lists cluster, rack, NVLink domain, driver,
+product, state, allocated and free devices, `Ready` / `NVLinkError` /
+`Unschedulable`, full conditions, all taints, and `NoSchedule` ban taints.
+
+Below each floor plan, the **Queues** section displays per-cluster `training`
+and `inference` ClusterQueue cards (quota, used, admitted, waiting, and a
+usage bar, plus any other ClusterQueues beside them and a LocalQueues table
+below). When Kueue is not installed on a cluster, the cards show "Not
+installed" and leave the counts blank (`—`) rather than showing zeros.
 
 ### Tear down
 
@@ -437,5 +556,7 @@ kubectl get jobs,pods -o wide
 scripts/teardown.sh
 ```
 
-This deletes the kind cluster. The fake nodes live in that API server, so
-they are deleted with it.
+With no argument this deletes all three kind clusters (`nebius-gpu-labs`,
+`coreweave-gpu-labs`, and `onprem-gpu-labs`). Pass one cluster name to delete
+only that cluster: `scripts/teardown.sh nebius-gpu-labs`. Each cluster's fake
+nodes live in its API server, so they are deleted with it.
