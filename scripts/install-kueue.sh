@@ -67,6 +67,7 @@ install_one() {
     return 0
   fi
 
+  kubectl delete job -n default -l kueue.x-k8s.io/queue-name --wait=true
   kubectl apply -f "${ROOT}/manifests/kueue/workloads/${CLUSTER_NAME}-admitted.yaml"
   wait_running "${want}"
   kubectl apply -f "${ROOT}/manifests/kueue/workloads/${CLUSTER_NAME}-waiting.yaml"
