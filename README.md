@@ -58,8 +58,9 @@ and `tpu.google.kuncoro.io`.
 Pass one name to create only that cluster: `scripts/create-cluster.sh nebius-gpu-labs`.
 Each cluster's only real node is its control plane. `scripts/install-kwok.sh`
 and `scripts/apply-nodes.sh` take the same optional name and otherwise run
-on all three. `scripts/install-jobset.sh`, `scripts/install-kueue.sh`, and
-`scripts/install-lws.sh` default to `nebius-gpu-labs`.
+on all three. `scripts/install-jobset.sh` and `scripts/install-lws.sh` default
+to `nebius-gpu-labs`. `scripts/install-kueue.sh` with no argument installs
+Kueue, the training and inference queues, and the sample jobs on all three.
 
 ### 2. Install KWOK
 
@@ -400,6 +401,34 @@ kubectl apply --server-side --subresource=status -f manifests/failures/nodes.yam
 kubectl apply -f manifests/failures/slices.yaml
 kubectl apply -f manifests/failures/nvlink-pod.yaml
 kubectl describe pod nvlink-error-pause
+```
+
+### 12. Training and inference queues
+
+`scripts/install-kueue.sh` installs Kueue v0.21.0 on each kind cluster,
+deletes the KWOK `pod-complete` stage so the sample Jobs stay Running, and
+applies ClusterQueue `training` and ClusterQueue `inference`. Each has
+LocalQueue of the same name in `default`, flavor `gb300`, and
+`nominalQuota: 2` for `gpu.kuncoro.io/gb300`. They are not in a cohort.
+DeviceClass `nvidia-gb300` is the quota unit, one per claimed device.
+
+The sample Jobs are batch/v1 pause pods with a ResourceClaimTemplate. Jobs
+past the quota stay suspended. The admitted Jobs are pinned to different
+nodes so the three clusters do not look the same:
+
+- `nebius-gpu-labs`: training admits 2 and leaves 1 waiting. Those 2 fill
+  `gpu-rack-a-a1-0`. Inference admits 1 on `gpu-rack-a-a1-1` and has nothing
+  waiting.
+- `coreweave-gpu-labs`: training admits 1 on `gpu-rack-a-a2-0` and has nothing
+  waiting. Inference admits 2, which fills `gpu-rack-a-a1-0`, and leaves 1
+  waiting.
+- `onprem-gpu-labs`: training admits 2 on `nvidia-gb300` and leaves 2 waiting.
+  Inference admits 1 on `gpu-rack-b-b1-0` and has nothing waiting.
+
+```bash
+scripts/install-kueue.sh
+kubectl get clusterqueue training inference
+kubectl get jobs,pods -o wide
 ```
 
 ### Tear down
